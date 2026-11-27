@@ -104,7 +104,7 @@ export function initIpc(): void {
   // Task 9 swaps in the real zip sweep (per-entry ingest + progress events on
   // `import:zip:progress:<id>`).
   ipcMain.handle('import:zip', () =>
-    ({ state: 'unsupported' as const, reason: 'bulk import arrives in Milestone 2' }))
+    [{ state: 'unsupported' as const, reason: 'bulk import arrives in Milestone 2' }])
 
   // ---- watch ----
   // Settings-only for now: the watcher itself starts in Task 11; `active` is a
