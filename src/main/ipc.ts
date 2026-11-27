@@ -3,8 +3,10 @@ import path from 'node:path'
 import { openIndex } from './index'
 import type { IDatabase } from './index'
 import { ingestPath } from './pipeline'
+import { resolveInside } from './containment'
 import { loadSettings, saveSettings } from './settings'
 import type { WatchedSettings } from './settings'
+import { defaultLibrary } from './library'
 import type { IndexRow, Mode, SearchFilters } from '../shared/types'
 
 interface IpcCtx { settings: WatchedSettings; db: IDatabase }
@@ -17,29 +19,38 @@ function assertCtx(): IpcCtx {
 }
 
 /**
- * relPath values arrive from the renderer (untrusted). Reject absolute paths
- * and '..' traversal, then confirm the resolved path stays inside the library.
+ * Switch to a newly chosen library. The new db is opened FIRST: if openIndex
+ * throws (read-only dir, disconnected share), the old db handle stays open,
+ * settings.json is untouched, and the app keeps working on the old library.
+ * Only on success do we close the old db, persist, and hand back the new one.
  */
-function resolveInside(library: string, relPath: string): string {
-  if (typeof relPath !== 'string' || relPath === '') throw new Error('invalid relPath')
-  if (path.isAbsolute(relPath)) throw new Error('relPath must be relative')
-  if (relPath.split(/[\\/]+/).includes('..')) throw new Error('relPath must not traverse upward')
-  const root = path.resolve(library)
-  const abs = path.resolve(root, relPath)
-  if (abs !== root && !abs.startsWith(root + path.sep)) throw new Error('relPath escapes the library')
-  return abs
-}
-
-function switchLibrary(settings: WatchedSettings, db: IDatabase, next: string): void {
+export function switchLibrary(settings: WatchedSettings, db: IDatabase, next: string): IDatabase {
+  const nextDb = openIndex(next)
   db.close()
   settings.library = next
   saveSettings(settings)
-  ctx = { settings, db: openIndex(next) }
+  return nextDb
+}
+
+/**
+ * Startup guard: a settings.json naming an unopenable library (moved/deleted
+ * dir, disconnected share) must not crash-loop the app in whenReady. Fall
+ * back to the default library and persist the reset so the next launch is
+ * clean too.
+ */
+export function openDbFor(settings: WatchedSettings): IDatabase {
+  try {
+    return openIndex(settings.library)
+  } catch {
+    settings.library = defaultLibrary()
+    saveSettings(settings)
+    return openIndex(settings.library)
+  }
 }
 
 export function initIpc(): void {
   const settings = loadSettings()
-  ctx = { settings, db: openIndex(settings.library) }
+  ctx = { settings, db: openDbFor(settings) }
   const s = () => assertCtx().settings
   const db = () => assertCtx().db
 
@@ -50,7 +61,7 @@ export function initIpc(): void {
     })
     if (picked.canceled || picked.filePaths.length === 0) return null
     const next = picked.filePaths[0]
-    switchLibrary(s(), db(), next)
+    ctx = { settings: s(), db: switchLibrary(s(), db(), next) }
     return next
   })
 
@@ -114,6 +125,10 @@ export function initIpc(): void {
   ipcMain.handle('watch:add', (_e, folder: string) => {
     const settings = s()
     if (typeof folder !== 'string' || folder === '') throw new Error('invalid folder')
+    // Watched folders outlive the session in settings.json — only absolute
+    // paths may be persisted. (Normalization/dedupe + fs-existence checks
+    // belong to Task 11 when the real watcher lands.)
+    if (!path.isAbsolute(folder)) throw new Error('watch folder must be an absolute path')
     if (!settings.watched.includes(folder)) {
       settings.watched.push(folder)
       saveSettings(settings)
