@@ -1,6 +1,9 @@
+import { isCurtRole } from './types'
+import type { CurtDoc, CurtMessage, CurtRole } from './types'
+
 interface ChatgptMessage {
   author: { role: string }
-  content: { parts: unknown[] }
+  content?: { parts: unknown[] }
   create_time?: number
 }
 interface ChatgptNode {
@@ -13,17 +16,6 @@ interface ChatgptConversation {
   mapping: Record<string, ChatgptNode>
 }
 
-export interface CurtMessage {
-  role: string
-  content: string
-  timestamp?: number
-}
-export interface CurtDoc {
-  title: string
-  createdAt?: string
-  messages: CurtMessage[]
-}
-
 function partsToText(parts: unknown[]): string {
   return parts.filter((p) => typeof p === 'string').join('\n')
 }
@@ -32,12 +24,13 @@ export function convertChatgptConversation(conv: ChatgptConversation): CurtDoc {
   const messages: CurtMessage[] = []
   const nodes = Object.values(conv.mapping)
     .map((n) => n.message)
-    .filter((m): m is ChatgptMessage => !!m && m.author.role !== 'system')
+    .filter((m): m is ChatgptMessage => !!m && isCurtRole(m.author.role) && m.author.role !== 'system')
     .sort((x, y) => (x.create_time ?? 0) - (y.create_time ?? 0))
   for (const m of nodes) {
-    const content = partsToText(m.content.parts ?? [])
+    const content = partsToText(m.content?.parts ?? [])
     if (!content) continue
-    messages.push({ role: m.author.role, content, timestamp: m.create_time })
+    // Safe: the filter above narrows author.role to a valid, non-system CurtRole.
+    messages.push({ role: m.author.role as CurtRole, content, timestamp: m.create_time })
   }
   return {
     title: conv.title,

@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { serializeCurt, parseCurt as parseCurtRaw } from 'curt-format'
-import type { CurtDoc, CurtMessage } from './chatgpt'
+import { isCurtRole } from './types'
+import type { CurtDoc } from './types'
 
 const GENERATOR = 'deskcurt@0.1.0'
-
-type CurtRole = 'user' | 'assistant' | 'system' | 'tool'
 
 /**
  * The single seam over the curt-format writer/parser API. Everything
@@ -13,10 +12,18 @@ type CurtRole = 'user' | 'assistant' | 'system' | 'tool'
  * touches curt-format directly.
  */
 export function writeCurt(doc: CurtDoc, outPath: string): void {
-  const createdAt = doc.createdAt ? Date.parse(doc.createdAt) : Date.now()
+  // serializeCurt performs no validation while parseCurt strictly rejects
+  // unknown roles — guard here so we never write a file we cannot read back.
+  for (const m of doc.messages) {
+    if (!isCurtRole(m.role)) {
+      throw new Error(`writeCurt: invalid message role "${m.role}" — .curt v1 allows only user|assistant|system|tool`)
+    }
+  }
+  const parsed = doc.createdAt ? Date.parse(doc.createdAt) : NaN
+  const createdAt = Number.isFinite(parsed) ? parsed : Date.now()
   const messages = doc.messages.map((m) => ({
     id: randomUUID(),
-    role: m.role as CurtRole,
+    role: m.role,
     content: m.content,
     timestamp: Math.round((m.timestamp ?? Math.floor(createdAt / 1000)) * 1000)
   }))
@@ -51,5 +58,3 @@ export function parseCurt(bytesOrString: string | Uint8Array): (CurtDoc & { id: 
     }))
   }
 }
-
-export type { CurtMessage }

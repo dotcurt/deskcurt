@@ -54,6 +54,18 @@ describe('convertChatgptConversation', () => {
     const doc = convertChatgptConversation(Array.isArray(raw) ? raw[0] : raw)
     expect(doc.messages.length).toBeGreaterThan(0)
   })
+  it('drops nodes with non-curt roles (e.g. function)', () => {
+    const c = structuredClone(conversation)
+    c.mapping.fn = { message: { author: { role: 'function' }, content: { parts: ['tool output'] }, create_time: 1730000002 } }
+    c.mapping.root.children!.push('fn')
+    expect(convertChatgptConversation(c).messages.length).toBe(2)
+  })
+  it('skips nodes with no content (or no parts) without throwing', () => {
+    const c = structuredClone(conversation)
+    c.mapping.nocontent = { message: { author: { role: 'user' }, content: { parts: [] }, create_time: 1730000003 } }
+    c.mapping.noparts = { message: { author: { role: 'user' } } as never }
+    expect(convertChatgptConversation(c).messages.length).toBe(2)
+  })
 })
 
 describe('emit round-trip (writeCurt -> parseCurt)', () => {
@@ -65,5 +77,11 @@ describe('emit round-trip (writeCurt -> parseCurt)', () => {
     expect(parsed).not.toBeNull()
     expect(parsed!.title).toBe(doc.title)
     expect(parsed!.messages).toEqual(doc.messages)
+  })
+  it('writeCurt throws a clear error on a doc with an invalid role', () => {
+    const doc = convertChatgptConversation(conversation)
+    const bad = { ...doc, messages: [...doc.messages, { role: 'function', content: 'x' }] } as never
+    expect(() => writeCurt(bad, path.join(tmpdir(), `deskcurt-badrole-${process.pid}.curt`)))
+      .toThrow(/invalid message role/)
   })
 })
