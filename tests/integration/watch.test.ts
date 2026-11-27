@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -129,6 +129,27 @@ describe('watch-folder service', () => {
     fs.copyFileSync(fx('sample.jsonl'), path.join(watchedDir, '.deskcurt', 'nested', 'sidecar.jsonl'))
     await expectStaysFalse('sidecar ingest', () => ctx.db.count() > 0)
     expect(ctx.db.count()).toBe(0)
+  })
+
+  it('a failed ingest frees the path for retry and warns (not silently dead)', { timeout: 15000 }, async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const w = startWatcher(watchedDir, ctx)
+      await w.whenReady()
+      // jsonl sniff ({"a":1} first line + .jsonl ext) routes to the claude-code
+      // converter, which throws on the garbage body → ingestPath 'failed'
+      fs.writeFileSync(path.join(watchedDir, 'flaky.jsonl'), '{"a":1}\ngarbage-not-a-transcript\n')
+      await waitFor('warned', () => warn.mock.calls.some(c => String(c[0]).includes('flaky.jsonl')))
+      expect(ctx.db.count()).toBe(0)
+      // the user replaces the broken file (sync client finishes downloading):
+      // a later add event for the same path must retry, not stay dead
+      fs.copyFileSync(fx('sample.jsonl'), path.join(watchedDir, 'flaky.jsonl'))
+      w.emitAdd(path.join(watchedDir, 'flaky.jsonl'))
+      await waitFor('retry ingested', () => ctx.db.count() === 1)
+      expect(ctx.db.count()).toBe(1)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it('processes multiple drops one at a time (each ingested)', async () => {

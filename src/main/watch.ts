@@ -45,6 +45,13 @@ const inside = (child: string, parent: string): boolean => {
   return c === p || c.startsWith(p + path.sep)
 }
 
+/**
+ * Known limitation (pinned to plan Task 17): a watcher captures
+ * {library, db} at creation and switchLibrary does NOT restart watchers, so a
+ * mid-session library switch leaves watch ingestion targeting the OLD library
+ * until the app restarts. Real fix when the full-reindex task lands:
+ * closeAllWatchers() + restoreWatchers() against the new library.
+ */
 export function startWatcher(dir: string, ctx: PipelineCtx): Watcher {
   const resolved = path.resolve(dir)
   const key = normalizeKey(resolved)
@@ -78,11 +85,24 @@ export function startWatcher(dir: string, ctx: PipelineCtx): Watcher {
       // Reserve before the await: a second event arriving while the ingest is
       // in flight is a duplicate, not a new file.
       handled.add(k)
-      void ingestPath(absPath, ctx).catch(() => {
-        // A failed ingest leaves the file on disk; the user still sees it in
-        // the watched folder and can import manually. Swallow — an unhandled
-        // rejection here would take down the main process.
-      })
+      void ingestPath(absPath, ctx)
+        .then((r) => {
+          // A failed/unsupported ingest must not poison the path forever:
+          // free it so a later add event (e.g. the sync client finishing the
+          // download) retries. A converted import is harmless to retry —
+          // dedup overwrites the same relPath. Never swallow silently.
+          if (r.state !== 'converted') {
+            handled.delete(k)
+            console.warn(`watch: ${absPath}: ${r.reason ?? r.state}`)
+          }
+        })
+        .catch((e: unknown) => {
+          // ingestPath normally converts throws into failed results; an
+          // escape here (fs race, bug) must still retry later, and an
+          // unhandled rejection would take down the main process.
+          handled.delete(k)
+          console.warn(`watch: ${absPath}: ${e instanceof Error ? e.message.slice(0, 120) : 'ingest error'}`)
+        })
     },
     close: () => watcherInstance.close()
   }
