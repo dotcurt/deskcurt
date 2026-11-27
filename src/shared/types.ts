@@ -1,0 +1,55 @@
+export type Source = 'curt' | 'chatgpt' | 'claude-code' | 'claudeai' | 'wildchat' | 'openwebui' | 'pasted' | 'unknown'
+
+export interface IndexRow {
+  id: number
+  relPath: string       // path relative to library root, forward slashes
+  source: Source
+  title: string
+  slug: string
+  createdAt: string     // ISO
+  msgCount: number
+  starred: boolean
+  preview: string       // first ~120 chars of first user message
+}
+
+export type ImportState = 'converted' | 'failed' | 'unsupported'
+
+export interface ImportResult {
+  state: ImportState
+  relPath?: string
+  source?: Source
+  title?: string
+  reason?: string       // one line, user-facing
+}
+
+export interface SearchFilters {
+  q?: string
+  source?: Source
+  starred?: boolean
+}
+
+export interface WatchFolder { path: string; active: boolean }
+
+export interface DeskcurtApi {
+  // library
+  chooseLibrary(): Promise<string | null>
+  getLibrary(): Promise<string>
+  listRows(): Promise<IndexRow[]>
+  search(filters: SearchFilters): Promise<IndexRow[]>
+  rebuildIndex(): Promise<number>
+  openPath(relPath: string): Promise<string>          // returns absolute path
+  revealInExplorer(relPath: string): Promise<void>
+  copyFileToClipboard(relPath: string): Promise<void>
+  setStarred(id: number, starred: boolean): Promise<void>
+  // import
+  importPaths(paths: string[]): Promise<ImportResult[]>
+  importPaste(title: string, text: string): Promise<ImportResult>
+  importZip(path: string, onProgress: (done: number, total: number, r: ImportResult) => void): Promise<ImportResult[]>
+  // watch
+  watchList(): Promise<WatchFolder[]>
+  watchAdd(path: string): Promise<void>
+  watchRemove(path: string): Promise<void>
+  // settings
+  getSettings(): Promise<{ library: string; defaultMode: 'normal' | 'lite' }>
+  setDefaultMode(mode: 'normal' | 'lite'): Promise<void>
+}
