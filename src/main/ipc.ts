@@ -1,15 +1,18 @@
 import { ipcMain, dialog, shell } from 'electron'
+import fs from 'node:fs'
 import path from 'node:path'
 import { openIndex } from './index'
 import type { IDatabase } from './index'
 import { ingestPath } from './pipeline'
+import type { PipelineCtx } from './pipeline'
 import { ingestPaste } from './clipboard'
 import { sweepZip } from './zip'
 import { resolveInside } from './containment'
 import { loadSettings, saveSettings } from './settings'
 import type { WatchedSettings } from './settings'
+import { startWatcher, stopWatcher, restoreWatchers, closeAllWatchers, normalizeKey, watchRegistry } from './watch'
 import { defaultLibrary } from './library'
-import type { IndexRow, Mode, SearchFilters } from '../shared/types'
+import type { IndexRow, Mode, SearchFilters, WatchFolder } from '../shared/types'
 
 interface IpcCtx { settings: WatchedSettings; db: IDatabase }
 
@@ -50,11 +53,62 @@ export function openDbFor(settings: WatchedSettings): IDatabase {
   }
 }
 
+/**
+ * Watch-door validation + persistence, extracted from the ipcMain handler so
+ * it is testable headless (no electron runtime needed). `save` defaults to
+ * saveSettings; tests inject a no-op.
+ */
+export function addWatchFolder(
+  settings: WatchedSettings,
+  pctx: PipelineCtx,
+  folder: unknown,
+  save: (s: WatchedSettings) => void = saveSettings
+): WatchFolder {
+  if (typeof folder !== 'string' || folder === '') throw new Error('invalid folder')
+  if (!path.isAbsolute(folder)) throw new Error('watch folder must be an absolute path')
+  if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error('watch folder does not exist or is not a directory')
+  const normalized = path.resolve(folder)
+  const key = normalizeKey(normalized)
+  if (watchRegistry.has(key)) return { path: normalized, active: true }
+  // Persist once per distinct folder (case/separator-insensitive on win32).
+  if (!settings.watched.some(p => normalizeKey(p) === key)) {
+    settings.watched.push(normalized)
+    save(settings)
+  }
+  startWatcher(normalized, pctx)
+  return { path: normalized, active: true }
+}
+
+export function removeWatchFolder(
+  settings: WatchedSettings,
+  folder: unknown,
+  save: (s: WatchedSettings) => void = saveSettings
+): void {
+  if (typeof folder !== 'string' || folder === '') throw new Error('invalid folder')
+  const key = normalizeKey(folder)
+  settings.watched = settings.watched.filter(p => normalizeKey(p) !== key)
+  save(settings)
+  void stopWatcher(folder)
+}
+
+/** watchList truth: a persisted entry is active only while its watcher lives. */
+export function listWatchFolders(settings: WatchedSettings): WatchFolder[] {
+  return settings.watched.map(p => {
+    const w = watchRegistry.get(normalizeKey(p))
+    return { path: p, active: w != null && w.active }
+  })
+}
+
 export function initIpc(): void {
   const settings = loadSettings()
   ctx = { settings, db: openDbFor(settings) }
   const s = () => assertCtx().settings
   const db = () => assertCtx().db
+  const pipelineCtx = (): PipelineCtx => ({ library: s().library, db: db() })
+
+  // Watch folders persist across launches — revive their watchers. Entries
+  // whose folder vanished stay in settings and report active:false.
+  restoreWatchers(pipelineCtx(), s().watched)
 
   // ---- library ----
   ipcMain.handle('library:choose', async () => {
@@ -140,28 +194,11 @@ export function initIpc(): void {
   })
 
   // ---- watch ----
-  // Settings-only for now: the watcher itself starts in Task 11; `active` is a
-  // placeholder so the renderer contract is final.
-  ipcMain.handle('watch:list', () => s().watched.map(p => ({ path: p, active: true })))
+  ipcMain.handle('watch:list', () => listWatchFolders(s()))
 
-  ipcMain.handle('watch:add', (_e, folder: string) => {
-    const settings = s()
-    if (typeof folder !== 'string' || folder === '') throw new Error('invalid folder')
-    // Watched folders outlive the session in settings.json — only absolute
-    // paths may be persisted. (Normalization/dedupe + fs-existence checks
-    // belong to Task 11 when the real watcher lands.)
-    if (!path.isAbsolute(folder)) throw new Error('watch folder must be an absolute path')
-    if (!settings.watched.includes(folder)) {
-      settings.watched.push(folder)
-      saveSettings(settings)
-    }
-  })
+  ipcMain.handle('watch:add', (_e, folder: unknown) => addWatchFolder(s(), pipelineCtx(), folder))
 
-  ipcMain.handle('watch:remove', (_e, folder: string) => {
-    const settings = s()
-    settings.watched = settings.watched.filter(p => p !== folder)
-    saveSettings(settings)
-  })
+  ipcMain.handle('watch:remove', (_e, folder: unknown) => removeWatchFolder(s(), folder))
 
   // ---- settings ----
   ipcMain.handle('settings:get', () => ({ library: s().library, defaultMode: s().defaultMode }))
@@ -174,8 +211,9 @@ export function initIpc(): void {
   })
 }
 
-/** Shutdown hygiene: release the sqlite handle when the app quits. */
+/** Shutdown hygiene: release the sqlite handle and every watcher on quit. */
 export function closeIpc(): void {
+  void closeAllWatchers()
   ctx?.db.close()
   ctx = null
 }
