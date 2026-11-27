@@ -12,7 +12,8 @@ import { loadSettings, saveSettings } from './settings'
 import type { WatchedSettings } from './settings'
 import { startWatcher, stopWatcher, restoreWatchers, closeAllWatchers, normalizeKey, watchRegistry } from './watch'
 import { defaultLibrary } from './library'
-import type { IndexRow, Mode, SearchFilters, WatchFolder } from '../shared/types'
+import { parseCurt } from './converters/emit'
+import type { IndexRow, Mode, SearchFilters, Source, ViewerConversation, WatchFolder } from '../shared/types'
 
 interface IpcCtx { settings: WatchedSettings; db: IDatabase }
 
@@ -132,6 +133,28 @@ export function listWatchFolders(settings: WatchedSettings): WatchFolder[] {
   })
 }
 
+/**
+ * viewer:read body, extracted from the ipcMain handler so containment +
+ * parse failure are testable headless (same pattern as addWatchFolder).
+ * `source` is looked up by the caller (db) and passed through verbatim —
+ * the .curt envelope itself does not carry it.
+ */
+export function readConversationFile(library: string, relPath: string, source: Source): ViewerConversation {
+  const abs = resolveInside(library, relPath)
+  const parsed = parseCurt(fs.readFileSync(abs))
+  if (!parsed) throw new Error('invalid .curt file')
+  return {
+    title: parsed.title,
+    source,
+    createdAt: parsed.createdAt,
+    messages: parsed.messages.map(m => ({
+      role: m.role,
+      content: m.content,
+      ...(m.timestamp != null ? { timestamp: m.timestamp } : {})
+    }))
+  }
+}
+
 export function initIpc(): void {
   const settings = loadSettings()
   ctx = { settings, db: openDbFor(settings) }
@@ -176,6 +199,12 @@ export function initIpc(): void {
   ipcMain.handle('library:rebuild', () => 0)
 
   ipcMain.handle('library:openPath', (_e, relPath: string) => resolveInside(s().library, relPath))
+
+  // ---- viewer (reading pane) ----
+  ipcMain.handle('viewer:read', (_e, relPath: string) => {
+    const row = db().get(relPath)
+    return readConversationFile(s().library, relPath, row?.source ?? 'unknown')
+  })
 
   ipcMain.handle('library:reveal', (_e, relPath: string) => {
     shell.showItemInFolder(resolveInside(s().library, relPath))

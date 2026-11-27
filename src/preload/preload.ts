@@ -11,6 +11,7 @@ const api: DeskcurtApi = {
   search: (filters: SearchFilters) => ipcRenderer.invoke('library:search', filters),
   rebuildIndex: () => ipcRenderer.invoke('library:rebuild'),
   openPath: (relPath: string) => ipcRenderer.invoke('library:openPath', relPath),
+  readConversation: (relPath: string) => ipcRenderer.invoke('viewer:read', relPath),
   revealInExplorer: (relPath: string) => ipcRenderer.invoke('library:reveal', relPath),
   copyFileToClipboard: (relPath: string) => ipcRenderer.invoke('library:copyFile', relPath),
   setStarred: (id: number, starred: boolean) => ipcRenderer.invoke('library:star', id, starred),

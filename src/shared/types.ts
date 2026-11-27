@@ -33,6 +33,20 @@ export interface WatchFolder { path: string; active: boolean }
 
 export type Mode = 'normal' | 'lite'
 
+/** Plain preview of a .curt conversation as read back off disk (viewer pane). */
+export interface ViewerMessage {
+  role: string
+  content: string
+  timestamp?: number   // epoch seconds, absent when unknown
+}
+
+export interface ViewerConversation {
+  title: string
+  source: Source
+  createdAt: string    // ISO
+  messages: ViewerMessage[]
+}
+
 export interface Settings { library: string; defaultMode: Mode }
 
 export interface DeskcurtApi {
@@ -43,6 +57,7 @@ export interface DeskcurtApi {
   search(filters: SearchFilters): Promise<IndexRow[]>
   rebuildIndex(): Promise<number>  // returns count of reindexed rows
   openPath(relPath: string): Promise<string>          // returns absolute path
+  readConversation(relPath: string): Promise<ViewerConversation>
   revealInExplorer(relPath: string): Promise<void>
   copyFileToClipboard(relPath: string): Promise<void>
   setStarred(id: number, starred: boolean): Promise<void>
