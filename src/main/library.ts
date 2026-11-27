@@ -25,7 +25,9 @@ export function uniquify(dir: string, filename: string): string {
 }
 
 export function sourceDir(library: string, source: string): string {
-  const dir = path.join(library, source)
+  // slugify keeps a hostile source string ('../evil', absolute paths) from
+  // escaping the library root.
+  const dir = path.join(library, slugify(source))
   fs.mkdirSync(dir, { recursive: true })
   return dir
 }
