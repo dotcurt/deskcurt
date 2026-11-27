@@ -69,7 +69,12 @@ export function addWatchFolder(
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) throw new Error('watch folder does not exist or is not a directory')
   const normalized = path.resolve(folder)
   const key = normalizeKey(normalized)
-  if (watchRegistry.has(key)) return { path: normalized, active: true }
+  // Live watcher for this exact folder: report its truth, start nothing.
+  // An INACTIVE registry entry (folder vanished once) falls through —
+  // startWatcher evicts it and starts fresh, so a re-created folder actually
+  // watches again instead of returning a hardcoded active:true.
+  const existing = watchRegistry.get(key)
+  if (existing != null && existing.active) return { path: normalized, active: existing.active }
   // Persist once per distinct folder (case/separator-insensitive on win32).
   if (!settings.watched.some(p => normalizeKey(p) === key)) {
     settings.watched.push(normalized)

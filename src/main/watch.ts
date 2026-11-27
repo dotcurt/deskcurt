@@ -49,7 +49,13 @@ export function startWatcher(dir: string, ctx: PipelineCtx): Watcher {
   const resolved = path.resolve(dir)
   const key = normalizeKey(resolved)
   const existing = watchRegistry.get(key)
-  if (existing) return existing
+  if (existing) {
+    if (existing.active) return existing
+    // Dead entry (its folder vanished once). Returning it would report a
+    // hardcoded active:true and never watch again — evict and start fresh.
+    watchRegistry.delete(key)
+    void existing.close().catch(() => {})
+  }
 
   // Swallows duplicate 'add' events for the same path for the life of this
   // watcher session. v0 caveat: a file MODIFIED in place after its first
@@ -89,7 +95,13 @@ export function startWatcher(dir: string, ctx: PipelineCtx): Watcher {
     awaitWriteFinish: { stabilityThreshold: 500, pollInterval: 100 }
   })
   watcherInstance
-    .on('ready', fireReady)
+    .on('ready', () => {
+      fireReady()
+      // A root deleted between the caller's existsSync and the backend
+      // attaching produces NO error events (nothing to watch) — the initial
+      // scan is the only honest signal that the folder is already gone.
+      if (!fs.existsSync(resolved)) watcher.active = false
+    })
     .on('add', (p: string) => watcher.emitAdd(p))
     .on('error', () => {
       // chokidar errors when the watched root disappears (fs.watch ENOENT/

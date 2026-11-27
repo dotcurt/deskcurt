@@ -170,6 +170,26 @@ describe('watch IPC helpers', () => {
     expect(wf.active).toBe(true)
   })
 
+  it('re-adding a recreated folder restarts the dead watcher and ingests again', { timeout: 15000 }, async () => {
+    addWatchFolder(settings, ctx, watchedDir, save)
+    const dead = watchRegistry.get(normalizeKey(watchedDir))!
+    expect(dead.active).toBe(true)
+    fs.rmSync(watchedDir, { recursive: true, force: true })
+    await waitFor('dead', () => dead.active === false)
+    // folder comes back (e.g. Dropbox re-syncs it) — re-add must revive
+    fs.mkdirSync(watchedDir, { recursive: true })
+    const wf = addWatchFolder(settings, ctx, watchedDir, save)
+    expect(wf.active).toBe(true)
+    expect(watchRegistry.size).toBe(1)
+    const revived = watchRegistry.get(normalizeKey(watchedDir))!
+    expect(revived).not.toBe(dead)
+    expect(revived.active).toBe(true)
+    await revived.whenReady()
+    dropSample('revived.jsonl')
+    await waitFor('ingest after revival', () => ctx.db.count() === 1)
+    expect(ctx.db.count()).toBe(1)
+  })
+
   it.skipIf(!isWin)('watchAdd dedupes case-insensitively on win32', () => {
     const upper = watchedDir.toUpperCase()
     const lower = watchedDir.toLowerCase()
