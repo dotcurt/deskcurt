@@ -20,6 +20,7 @@ export interface ImportResult {
   source?: Source
   title?: string
   reason?: string       // one line, user-facing
+  deduplicated?: boolean // true when a dedup hit overwrote an existing row (renderer shows "updated existing")
 }
 
 export interface SearchFilters {

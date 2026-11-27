@@ -27,9 +27,16 @@
   --text: #FFFFFF;
   --radius-sm: 4px;
   --radius-md: 8px;
+  --space: 8px; /* base unit of the 8px spacing grid (4/8/12/16/24/32/48/64) */
 }
 
 * { box-sizing: border-box; }
+
+/* Keyboard focus must be visible on the OLED-black theme. */
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
 
 html, body, #root { height: 100%; }
 

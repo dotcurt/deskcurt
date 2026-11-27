@@ -104,6 +104,9 @@ describe('ingestPath', () => {
     const r2 = await ingestPath(fx('sample.jsonl'), ctx)
     expect(r2.state).toBe('converted')
     expect(r2.relPath).toBe(r1.relPath)
+    // Fresh convert vs dedup overwrite must be distinguishable in the UI.
+    expect(r1.deduplicated).toBeFalsy()
+    expect(r2.deduplicated).toBe(true)
     expect(ctx.db.count()).toBe(1)
     expect(fs.readdirSync(path.join(lib, 'claude-code'))).toEqual(['hi.curt'])
   })

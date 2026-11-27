@@ -7,6 +7,7 @@ interface ImportResultsProps {
 }
 
 function line(r: ImportResult): string {
+  if (r.state === 'converted' && r.deduplicated) return `updated existing — ${r.relPath ?? r.title ?? ''}`
   return r.relPath ?? r.title ?? r.reason ?? 'unknown'
 }
 

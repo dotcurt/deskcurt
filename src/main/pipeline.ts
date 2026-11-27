@@ -112,7 +112,9 @@ export async function planAndWrite(doc: CurtDoc, source: Source, ctx: PipelineCt
   // On overwrite, keep the stored slug so row and filename don't drift.
   const row = rowFor(dest, ctx.library, doc, source, existing ? existing.slug : slug)
   ctx.db.upsert(row)
-  return { state: 'converted', relPath: row.relPath, source, title: doc.title }
+  return existing
+    ? { state: 'converted', relPath: row.relPath, source, title: doc.title, deduplicated: true }
+    : { state: 'converted', relPath: row.relPath, source, title: doc.title }
 }
 
 async function storePrebuilt(absPath: string, ctx: PipelineCtx): Promise<ImportResult> {

@@ -59,8 +59,28 @@ export default function App(): JSX.Element {
   const runImport = useCallback(
     async (paths: string[]): Promise<void> => {
       if (paths.length === 0) return
-      const batch = await window.deskcurt.importPaths(paths)
-      setResults(batch)
+      let batch: ImportResult[]
+      try {
+        batch = await window.deskcurt.importPaths(paths)
+      } catch (e) {
+        // import:paths can reject (assertCtx throw, IPC error). Surface it
+        // through the same banner/needs-help machinery as per-file failures.
+        batch = [
+          {
+            state: 'failed',
+            reason: e instanceof Error ? e.message.slice(0, 120) : 'import failed'
+          }
+        ]
+      }
+      // Accumulate: merge into the still-visible banner instead of replacing
+      // it, so drop B arriving before drop A is dismissed cannot erase A's
+      // failures. Stale converted lines from earlier batches are dropped —
+      // only the newest batch's conversions are shown.
+      setResults(cur => {
+        const prev = (cur ?? []).filter(r => r.state !== 'converted')
+        const next = [...prev, ...batch]
+        return next.length > 0 ? next : null
+      })
       await refreshRows()
       window.clearTimeout(dismissTimer.current)
       dismissTimer.current = window.setTimeout(() => {
@@ -81,7 +101,7 @@ export default function App(): JSX.Element {
       const list = Array.from(files ?? [])
       if (list.length === 0) return
       const paths = list.map(f => window.deskcurt.pathForFile(f))
-      void runImport(paths)
+      void runImport(paths).catch(() => {}) // runImport already turns rejections into failed results
     },
     [runImport]
   )
@@ -119,16 +139,19 @@ export default function App(): JSX.Element {
 
   const starredCount = useMemo(() => rows.filter(r => r.starred).length, [rows])
 
-  const handleSort = useCallback((key: SortKey): void => {
-    setSortKey(prevKey => {
-      if (prevKey === key) {
-        setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))
-        return prevKey
+  const handleSort = useCallback(
+    (key: SortKey): void => {
+      // Next key+dir computed from current state outside any updater —
+      // state updaters must stay pure (React may double-invoke them).
+      if (key === sortKey) {
+        setSortDir(sortDir === 'asc' ? 'desc' : 'asc')
+      } else {
+        setSortKey(key)
+        setSortDir(key === 'title' ? 'asc' : 'desc')
       }
-      setSortDir(key === 'title' ? 'asc' : 'desc')
-      return key
-    })
-  }, [])
+    },
+    [sortKey, sortDir]
+  )
 
   return (
     <div

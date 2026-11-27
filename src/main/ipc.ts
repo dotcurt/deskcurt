@@ -24,6 +24,34 @@ function assertCtx(): IpcCtx {
 }
 
 /**
+ * Single-flight guard shared by import:paths and import:zip. Two concurrent
+ * import invokes must never interleave (both mutate the same index + slug
+ * namespace). While a run is in flight, `run` resolves immediately with the
+ * caller's busy value instead of starting the work; `finally` guarantees the
+ * gate opens even when the run rejects. Exported for headless tests.
+ */
+export function createFlightGate(): {
+  busy(): boolean
+  run<T>(fn: () => Promise<T>, busyValue: () => T): Promise<T>
+} {
+  let inFlight = false
+  return {
+    busy: () => inFlight,
+    run: async (fn, busyValue) => {
+      if (inFlight) return busyValue()
+      inFlight = true
+      try {
+        return await fn()
+      } finally {
+        inFlight = false
+      }
+    }
+  }
+}
+
+const BUSY_REASON = 'import already in progress'
+
+/**
  * Switch to a newly chosen library. The new db is opened FIRST: if openIndex
  * throws (read-only dir, disconnected share), the old db handle stays open,
  * settings.json is untouched, and the app keeps working on the old library.
@@ -160,13 +188,24 @@ export function initIpc(): void {
   })
 
   // ---- import ----
+  // Single-flight: a second concurrent import invoke gets a per-item
+  // 'import already in progress' result instead of interleaving with the
+  // run in progress.
+  const importFlight = createFlightGate()
+
   ipcMain.handle('import:paths', async (_e, paths: string[]) => {
     const c = assertCtx()
-    const results = []
-    for (const absPath of Array.isArray(paths) ? paths : []) {
-      results.push(await ingestPath(String(absPath), { library: c.settings.library, db: c.db }))
-    }
-    return results
+    const list = Array.isArray(paths) ? paths : []
+    return importFlight.run(
+      async () => {
+        const results = []
+        for (const absPath of list) {
+          results.push(await ingestPath(String(absPath), { library: c.settings.library, db: c.db }))
+        }
+        return results
+      },
+      () => list.map(() => ({ state: 'unsupported' as const, reason: BUSY_REASON }))
+    )
   })
 
   // Paste door. IPC payloads arrive as unknown over the wire — non-string
@@ -189,13 +228,17 @@ export function initIpc(): void {
     if (typeof zipPath !== 'string' || zipPath === '') throw new Error('invalid zip path')
     const c = assertCtx()
     const channel = `import:zip:progress:${seqId}`
-    return sweepZip(String(zipPath), { library: c.settings.library, db: c.db }, (done, total, r) => {
-      // A renderer reload destroys the sender mid-sweep; sending to it throws
-      // and would wedge the invoke. Throwing here is the signal sweepZip uses
-      // to abort cleanly and settle with the partial results.
-      if (e.sender.isDestroyed()) throw new Error('renderer gone')
-      e.sender.send(channel, done, total, r)
-    })
+    return importFlight.run(
+      () =>
+        sweepZip(String(zipPath), { library: c.settings.library, db: c.db }, (done, total, r) => {
+          // A renderer reload destroys the sender mid-sweep; sending to it throws
+          // and would wedge the invoke. Throwing here is the signal sweepZip uses
+          // to abort cleanly and settle with the partial results.
+          if (e.sender.isDestroyed()) throw new Error('renderer gone')
+          e.sender.send(channel, done, total, r)
+        }),
+      () => [{ state: 'unsupported' as const, reason: BUSY_REASON }]
+    )
   })
 
   // ---- watch ----
