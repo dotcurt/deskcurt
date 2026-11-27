@@ -16,4 +16,8 @@ jobs:
         with: { node-version: '${{ matrix.node }}' }
       - run: npm ci
       - run: npm run typecheck
+      # Build before test so tests/integration/entry.test.ts can assert the
+      # compiled main entry really contains BrowserWindow (guards against the
+      # silent wrong-entry build that once shipped a non-bootable app).
+      - run: npm run build
       - run: npm test

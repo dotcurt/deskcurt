@@ -7,9 +7,11 @@ export default defineConfig({
     build: {
       rollupOptions: {
         input: {
-          // Keep the default main entry name so electron-vite's out/main
-          // layout (and the package.json main field) stays as-is.
-          index: path.resolve(__dirname, 'src/main/index.ts'),
+          // Explicit entry: electron-vite's default resolution picks
+          // src/main/index.ts (the DB module) before main.ts, silently
+          // shipping an app with no BrowserWindow. Key 'main' emits
+          // out/main/main.js, matching package.json's main field.
+          main: path.resolve(__dirname, 'src/main/main.ts'),
           // The bulk-import zip sweep worker, emitted as a sibling file the
           // main process resolves at runtime via __dirname (src/main/zip.ts).
           'convert-worker': path.resolve(__dirname, 'src/main/worker/convert-worker.ts')
