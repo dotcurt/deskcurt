@@ -30,19 +30,23 @@ export interface SearchFilters {
 
 export interface WatchFolder { path: string; active: boolean }
 
+export type Mode = 'normal' | 'lite'
+
+export interface Settings { library: string; defaultMode: Mode }
+
 export interface DeskcurtApi {
   // library
-  chooseLibrary(): Promise<string | null>
+  chooseLibrary(): Promise<string | null>  // null = user cancelled
   getLibrary(): Promise<string>
   listRows(): Promise<IndexRow[]>
   search(filters: SearchFilters): Promise<IndexRow[]>
-  rebuildIndex(): Promise<number>
+  rebuildIndex(): Promise<number>  // returns count of reindexed rows
   openPath(relPath: string): Promise<string>          // returns absolute path
   revealInExplorer(relPath: string): Promise<void>
   copyFileToClipboard(relPath: string): Promise<void>
   setStarred(id: number, starred: boolean): Promise<void>
   // import
-  importPaths(paths: string[]): Promise<ImportResult[]>
+  importPaths(paths: string[]): Promise<ImportResult[]>  // results[i] corresponds to paths[i]
   importPaste(title: string, text: string): Promise<ImportResult>
   importZip(path: string, onProgress: (done: number, total: number, r: ImportResult) => void): Promise<ImportResult[]>
   // watch
@@ -50,6 +54,6 @@ export interface DeskcurtApi {
   watchAdd(path: string): Promise<void>
   watchRemove(path: string): Promise<void>
   // settings
-  getSettings(): Promise<{ library: string; defaultMode: 'normal' | 'lite' }>
-  setDefaultMode(mode: 'normal' | 'lite'): Promise<void>
+  getSettings(): Promise<Settings>
+  setDefaultMode(mode: Mode): Promise<void>
 }
