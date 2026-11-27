@@ -51,7 +51,7 @@ export interface DeskcurtApi {
   importZip(path: string, onProgress: (done: number, total: number, r: ImportResult) => void): Promise<ImportResult[]>
   // watch
   watchList(): Promise<WatchFolder[]>
-  watchAdd(path: string): Promise<void>
+  watchAdd(path: string): Promise<WatchFolder>
   watchRemove(path: string): Promise<void>
   // settings
   getSettings(): Promise<Settings>
