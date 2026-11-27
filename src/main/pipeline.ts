@@ -79,6 +79,11 @@ function rowFor(dest: string, library: string, doc: CurtDoc, source: Source, slu
 }
 
 async function storeDoc(doc: CurtDoc, source: Source, ctx: PipelineCtx, rawBytes?: Buffer): Promise<ImportResult> {
+  // A converter that yields nothing (e.g. a log-file .jsonl sniffed as
+  // claude-code) produced no conversation — fail before writing anything.
+  if (doc.messages.length === 0) {
+    return { state: 'failed', reason: 'no messages found — not a conversation export (or use Paste import)' }
+  }
   const dir = sourceDir(ctx.library, source)
   let slug = slugify(doc.title)
   if (slug === 'untitled') slug = `${slug}-${stamp(doc.createdAt)}`

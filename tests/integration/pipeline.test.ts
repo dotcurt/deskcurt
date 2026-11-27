@@ -76,6 +76,26 @@ describe('ingestPath', () => {
     expect(r.reason).toBeTruthy()
   })
 
+  it('rejects zips as unsupported (bulk import)', async () => {
+    const r = await ingestPath(fx('any.zip'), ctx)
+    expect(r.state).toBe('unsupported')
+    expect(r.reason).toContain('bulk')
+  })
+
+  it('reports unreadable for a missing file', async () => {
+    const r = await ingestPath(fx('missing.bin'), ctx)
+    expect(r.state).toBe('unsupported')
+    expect(r.reason).toBe('unreadable file')
+  })
+
+  it('rejects a zero-message jsonl (log lines) without writing or indexing', async () => {
+    const r = await ingestPath(fx('log-lines.jsonl'), ctx)
+    expect(r.state).toBe('failed')
+    expect(r.reason).toContain('no messages')
+    expect(fs.readdirSync(lib)).toEqual([]) // no file, not even a source dir
+    expect(ctx.db.count()).toBe(0)
+  })
+
   it('dedups re-imports: one row, same relPath, no title-2 file', async () => {
     const r1 = await ingestPath(fx('sample.jsonl'), ctx)
     const r2 = await ingestPath(fx('sample.jsonl'), ctx)
