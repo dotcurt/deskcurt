@@ -49,6 +49,15 @@ describe('index', () => {
     expect(() => db.search({ q: 'AND' })).not.toThrow()
     expect(() => db.search({ q: '(' })).not.toThrow()
   })
+  it('findBySourceTitle returns the newest matching row or null', () => {
+    db.upsert(row({ relPath: 'claude-code/hi.curt', source: 'claude-code', title: 'hi', slug: 'hi', msgCount: 1 }))
+    db.upsert(row({ relPath: 'claude-code/hi-2.curt', source: 'claude-code', title: 'hi', slug: 'hi', msgCount: 4, createdAt: '2026-02-01T00:00:00Z' }))
+    const hit = db.findBySourceTitle('claude-code', 'hi', 1)
+    expect(hit?.relPath).toBe('claude-code/hi.curt')
+    expect(db.findBySourceTitle('claude-code', 'hi', 4)?.relPath).toBe('claude-code/hi-2.curt')
+    expect(db.findBySourceTitle('chatgpt', 'hi', 1)).toBeNull()
+    expect(db.findBySourceTitle('claude-code', 'nope', 1)).toBeNull()
+  })
   it('persists to <library>/.deskcurt/index.db, setStarred works, and survives reopen', () => {
     const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-lib-'))
     const db2 = openIndex(lib)

@@ -10,10 +10,15 @@ interface ChatgptNode {
   message?: ChatgptMessage
   children?: string[]
 }
-interface ChatgptConversation {
+export interface ChatgptConversation {
   title: string
   create_time?: number
   mapping: Record<string, ChatgptNode>
+}
+
+/** Structural guard for JSON-parsed chatgpt export entries (no casts). */
+export function isChatgptConversation(v: unknown): v is ChatgptConversation {
+  return typeof v === 'object' && v !== null && 'title' in v && 'mapping' in v
 }
 
 function partsToText(parts: unknown[]): string {
