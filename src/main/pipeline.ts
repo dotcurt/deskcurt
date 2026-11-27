@@ -13,14 +13,18 @@ import type { IDatabase } from './index'
 export interface PipelineCtx { library: string; db: IDatabase }
 
 /** Formats that route through a converter instead of the prebuilt/store path. */
-type ConvertibleFormat = Exclude<DetectedFormat, 'curt' | 'zip' | 'text'>
+export type ConvertibleFormat = Exclude<DetectedFormat, 'curt' | 'zip' | 'text'>
 
 function assertNever(x: never): never {
   throw new Error(`unhandled detected format: ${JSON.stringify(x)}`)
 }
 
-/** Exhaustive DetectedFormat -> (CurtDoc, Source) mapping. No casts. */
-function convertDetected(fmt: ConvertibleFormat, raw: string): { doc: CurtDoc; source: Source } {
+/**
+ * Exhaustive DetectedFormat -> (CurtDoc, Source) mapping. No casts. Exported
+ * so the ZIP sweep (worker thread) uses the exact same conversion path as
+ * single-file ingest.
+ */
+export function convertDetected(fmt: ConvertibleFormat, raw: string): { doc: CurtDoc; source: Source } {
   switch (fmt) {
     case 'chatgpt':
       return { doc: convertChatgptDoc(raw), source: 'chatgpt' }
@@ -78,7 +82,12 @@ function rowFor(dest: string, library: string, doc: CurtDoc, source: Source, slu
   }
 }
 
-async function storeDoc(doc: CurtDoc, source: Source, ctx: PipelineCtx, rawBytes?: Buffer): Promise<ImportResult> {
+/**
+ * Naming + file write + index upsert for one converted document. Extracted
+ * from the old storeDoc so the ZIP sweep reuses the identical slug/dedup/
+ * write logic — the index stays single-writer (main thread only).
+ */
+export async function planAndWrite(doc: CurtDoc, source: Source, ctx: PipelineCtx, rawBytes?: Buffer): Promise<ImportResult> {
   // A converter that yields nothing (e.g. a log-file .jsonl sniffed as
   // claude-code) produced no conversation — fail before writing anything.
   if (doc.messages.length === 0) {
@@ -110,7 +119,7 @@ async function storePrebuilt(absPath: string, ctx: PipelineCtx): Promise<ImportR
   if (!doc) return { state: 'failed', reason: 'invalid .curt file' }
   // Preserve the original file verbatim (ids/generator intact); only the
   // destination name follows the slug/dedup convention.
-  return storeDoc(doc, 'curt', ctx, bytes)
+  return planAndWrite(doc, 'curt', ctx, bytes)
 }
 
 export async function ingestPath(absPath: string, ctx: PipelineCtx): Promise<ImportResult> {
@@ -122,7 +131,7 @@ export async function ingestPath(absPath: string, ctx: PipelineCtx): Promise<Imp
     if (fmt === 'curt') return await storePrebuilt(absPath, ctx)
     const raw = await fs.readFile(absPath, 'utf8')
     const { doc, source } = convertDetected(fmt, raw)
-    return await storeDoc(doc, source, ctx)
+    return await planAndWrite(doc, source, ctx)
   } catch (e) {
     return { state: 'failed', reason: e instanceof Error ? e.message.slice(0, 120) : 'conversion error' }
   }
