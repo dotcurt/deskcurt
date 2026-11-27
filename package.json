@@ -1,0 +1,35 @@
+{
+  "name": "deskcurt",
+  "version": "0.1.0",
+  "description": "The desktop library for .curt conversations",
+  "main": "out/main/main.js",
+  "type": "commonjs",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "test": "vitest run",
+    "dist": "electron-vite build && electron-builder --win"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "chokidar": "^6.0.0",
+    "curt-claudeai": "^1.0.0",
+    "curt-convert": "^1.0.5",
+    "curt-format": "^1.2.0",
+    "curt-wildchat": "^1.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}
