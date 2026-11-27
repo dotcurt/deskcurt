@@ -3,6 +3,7 @@ import path from 'node:path'
 import { openIndex } from './index'
 import type { IDatabase } from './index'
 import { ingestPath } from './pipeline'
+import { sweepZip } from './zip'
 import { resolveInside } from './containment'
 import { loadSettings, saveSettings } from './settings'
 import type { WatchedSettings } from './settings'
@@ -112,10 +113,20 @@ export function initIpc(): void {
   ipcMain.handle('import:paste', () =>
     ({ state: 'unsupported' as const, reason: 'paste import arrives in Milestone 2' }))
 
-  // Task 9 swaps in the real zip sweep (per-entry ingest + progress events on
-  // `import:zip:progress:<id>`).
-  ipcMain.handle('import:zip', () =>
-    [{ state: 'unsupported' as const, reason: 'bulk import arrives in Milestone 2' }])
+  // Bulk zip sweep. Preload pins the progress contract: it registers a
+  // listener `(_e, done, total, r)` on `import:zip:progress:<seqId>` — three
+  // positional args, so send them positionally. Conversion may run in the
+  // worker thread but planAndWrite (file + index) always runs here: one db
+  // writer. The invoke result is the full ImportResult[].
+  ipcMain.handle('import:zip', (e, seqId: unknown, zipPath: unknown) => {
+    if (typeof seqId !== 'number' || !Number.isInteger(seqId) || seqId <= 0) throw new Error('invalid importZip progress id')
+    if (typeof zipPath !== 'string' || zipPath === '') throw new Error('invalid zip path')
+    const c = assertCtx()
+    const channel = `import:zip:progress:${seqId}`
+    return sweepZip(String(zipPath), { library: c.settings.library, db: c.db }, (done, total, r) => {
+      e.sender.send(channel, done, total, r)
+    })
+  })
 
   // ---- watch ----
   // Settings-only for now: the watcher itself starts in Task 11; `active` is a
