@@ -47,6 +47,8 @@ export interface DeskcurtApi {
   setStarred(id: number, starred: boolean): Promise<void>
   // import
   importPaths(paths: string[]): Promise<ImportResult[]>  // results[i] corresponds to paths[i]
+  // webUtils lives in preload: sandboxed renderers cannot require('electron')
+  pathForFile(file: File): string
   importPaste(title: string, text: string): Promise<ImportResult>
   importZip(path: string, onProgress: (done: number, total: number, r: ImportResult) => void): Promise<ImportResult[]>
   // watch

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { DeskcurtApi, ImportResult, SearchFilters, Settings, WatchFolder, Mode } from '../shared/types'
 
 let zipSeq = 0
@@ -16,6 +16,9 @@ const api: DeskcurtApi = {
   setStarred: (id: number, starred: boolean) => ipcRenderer.invoke('library:star', id, starred),
   // import
   importPaths: (paths: string[]) => ipcRenderer.invoke('import:paths', paths),
+  // Must be synchronous and take the File object directly — File is not
+  // serializable over IPC, and webUtils is preload-only in sandboxed renderers.
+  pathForFile: (file: File) => webUtils.getPathForFile(file),
   importPaste: (title: string, text: string) => ipcRenderer.invoke('import:paste', title, text),
   importZip: (path: string, onProgress: (done: number, total: number, r: ImportResult) => void) => {
     // Progress events arrive on a per-invocation channel; Task 9's handler
