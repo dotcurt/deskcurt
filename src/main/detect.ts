@@ -48,13 +48,13 @@ export async function detectFormat(filePath: string): Promise<DetectedFormat | n
     if (Array.isArray(parsed)) {
       const first = parsed[0] as Record<string, unknown> | undefined
       if (first && 'chat_messages' in first) return 'claudeai'
-      if (first && 'conversation_id' in first && 'messages' in first) return 'wildchat'
+      if (first && 'conversation_hash' in first && 'conversation' in first) return 'wildchat'
       if (first && 'title' in first && 'mapping' in first) return 'chatgpt'
     } else {
       const o = parsed as Record<string, unknown>
       if ('curt' in o) return 'curt'
       if ('mapping' in o && 'title' in o) return 'chatgpt'
-      if ('conversation_id' in o && 'messages' in o) return 'wildchat'
+      if ('conversation_hash' in o && 'conversation' in o) return 'wildchat'
     }
   }
   return jsonl ? 'claude-code' : 'text'
