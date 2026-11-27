@@ -1,3 +1,49 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
+import type { DeskcurtApi, ImportResult, SearchFilters, Settings, WatchFolder, Mode } from '../shared/types'
 
-contextBridge.exposeInMainWorld('deskcurt', { version: '0.1.0' })
+let zipSeq = 0
+
+const api: DeskcurtApi = {
+  // library
+  chooseLibrary: () => ipcRenderer.invoke('library:choose'),
+  getLibrary: () => ipcRenderer.invoke('library:get'),
+  listRows: () => ipcRenderer.invoke('library:list'),
+  search: (filters: SearchFilters) => ipcRenderer.invoke('library:search', filters),
+  rebuildIndex: () => ipcRenderer.invoke('library:rebuild'),
+  openPath: (relPath: string) => ipcRenderer.invoke('library:openPath', relPath),
+  revealInExplorer: (relPath: string) => ipcRenderer.invoke('library:reveal', relPath),
+  copyFileToClipboard: (relPath: string) => ipcRenderer.invoke('library:copyFile', relPath),
+  setStarred: (id: number, starred: boolean) => ipcRenderer.invoke('library:star', id, starred),
+  // import
+  importPaths: (paths: string[]) => ipcRenderer.invoke('import:paths', paths),
+  importPaste: (title: string, text: string) => ipcRenderer.invoke('import:paste', title, text),
+  importZip: (path: string, onProgress: (done: number, total: number, r: ImportResult) => void) => {
+    // Progress events arrive on a per-invocation channel; Task 9's handler
+    // starts emitting them. The listener contract is final now so the
+    // renderer API never has to change.
+    const id = ++zipSeq
+    const channel = `import:zip:progress:${id}`
+    const listener = (_e: Electron.IpcRendererEvent, done: number, total: number, r: ImportResult): void => {
+      onProgress(done, total, r)
+    }
+    ipcRenderer.on(channel, listener)
+    return ipcRenderer
+      .invoke('import:zip', id, path)
+      .finally(() => { ipcRenderer.removeListener(channel, listener) })
+  },
+  // watch
+  watchList: (): Promise<WatchFolder[]> => ipcRenderer.invoke('watch:list'),
+  watchAdd: (path: string) => ipcRenderer.invoke('watch:add', path),
+  watchRemove: (path: string) => ipcRenderer.invoke('watch:remove', path),
+  // settings
+  getSettings: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
+  setDefaultMode: (mode: Mode) => ipcRenderer.invoke('settings:setMode', mode)
+}
+
+contextBridge.exposeInMainWorld('deskcurt', api)
+
+declare global {
+  interface Window {
+    deskcurt: DeskcurtApi
+  }
+}

@@ -7,6 +7,7 @@ export interface IDatabase {
   upsert(row: Omit<IndexRow, 'id'>): void
   search(filters: SearchFilters): IndexRow[]
   findBySourceTitle(source: IndexRow['source'], title: string, msgCount: number, createdAt?: string): IndexRow | null
+  getById(id: number): IndexRow | null
   setStarred(relPath: string, starred: boolean): void
   count(): number
   close(): void
@@ -68,6 +69,12 @@ export function openIndex(libraryOrMemory: string): IDatabase {
         WHERE ${conds.join(' AND ')} ORDER BY createdAt DESC LIMIT 1`
       const hit = db.prepare<unknown[], Omit<IndexRow, 'starred'> & { starred: number }>(sql)
         .get(...params)
+      return hit ? { ...hit, starred: !!hit.starred } : null
+    },
+    getById(id) {
+      const hit = db.prepare<unknown[], Omit<IndexRow, 'starred'> & { starred: number }>(
+        `SELECT id, relPath, source, title, slug, createdAt, msgCount, starred, preview FROM conversations WHERE id = ?`
+      ).get(id)
       return hit ? { ...hit, starred: !!hit.starred } : null
     },
     setStarred(relPath, starred) { db.prepare('UPDATE conversations SET starred = ? WHERE relPath = ?').run(starred ? 1 : 0, relPath) },

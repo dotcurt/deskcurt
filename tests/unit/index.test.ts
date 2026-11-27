@@ -65,6 +65,15 @@ describe('index', () => {
     // omitted createdAt ignores the stored value (timestamp-less docs)
     expect(db.findBySourceTitle('curt', 'Dup', 1)?.relPath).toBe('curt/a.curt')
   })
+  it('getById returns the row by primary key, null for unknown ids', () => {
+    db.upsert(row({ relPath: 'a.curt', slug: 'a' }))
+    const hit = db.getById(1)
+    expect(hit?.relPath).toBe('a.curt')
+    expect(hit?.starred).toBe(false)
+    db.setStarred('a.curt', true)
+    expect(db.getById(1)?.starred).toBe(true)
+    expect(db.getById(999)).toBeNull()
+  })
   it('persists to <library>/.deskcurt/index.db, setStarred works, and survives reopen', () => {
     const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-lib-'))
     const db2 = openIndex(lib)
