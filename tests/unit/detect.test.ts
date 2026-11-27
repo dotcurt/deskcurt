@@ -20,6 +20,15 @@ describe('detectFormat', () => {
   it('detects chatgpt conversations.json', async () => {
     expect(await detectFormat(fx('chatgpt-conversations.json'))).toBe('chatgpt')
   })
+  it('detects large minified chatgpt export (>4KB head, multibyte chars)', async () => {
+    expect(await detectFormat(fx('big-chatgpt.json'))).toBe('chatgpt')
+  })
+  it('detects BOM-prefixed claude.ai export', async () => {
+    expect(await detectFormat(fx('bom-claudeai.json'))).toBe('claudeai')
+  })
+  it('detects jsonl with leading blank line', async () => {
+    expect(await detectFormat(fx('multi-blank.jsonl'))).toBe('claude-code')
+  })
   it('detects wildchat record', async () => {
     expect(await detectFormat(fx('wildchat-record.json'))).toBe('wildchat')
   })

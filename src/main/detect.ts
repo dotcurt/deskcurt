@@ -15,22 +15,24 @@ export async function detectFormat(filePath: string): Promise<DetectedFormat | n
   if (ext === '.curt') return 'curt'
   if (ext === '.zip') return 'zip'
   let head: string
+  let bytesRead = 0
   try {
     const fh = await fs.open(filePath, 'r')
     const buf = Buffer.alloc(4096)
-    const { bytesRead } = await fh.read(buf, 0, 4096, 0)
+    ;({ bytesRead } = await fh.read(buf, 0, 4096, 0))
     await fh.close()
-    head = buf.subarray(0, bytesRead).toString('utf8')
+    head = buf.subarray(0, bytesRead).toString('utf8').replace(/^﻿/, '')
   } catch {
     return null
   }
   if (head.startsWith('PK')) return 'zip' // zip without .zip extension
-  // NDJSON sniff: first line parses as JSON AND (≥2 non-empty lines OR .jsonl ext).
+  // NDJSON sniff: first non-empty line parses as JSON AND (≥2 non-empty lines OR .jsonl ext).
   const lines = head.split('\n')
   let jsonl = false
-  if (lines[0].trim().startsWith('{')) {
+  const firstLine = lines.find((l) => l.trim())?.trim() ?? ''
+  if (firstLine.startsWith('{')) {
     try {
-      JSON.parse(lines[0])
+      JSON.parse(firstLine)
       jsonl = lines.filter((l) => l.trim()).length >= 2 || ext === '.jsonl'
     } catch {
       /* not jsonl */
@@ -38,7 +40,7 @@ export async function detectFormat(filePath: string): Promise<DetectedFormat | n
   }
   let parsed: unknown
   try {
-    parsed = JSON.parse(head.length >= 4096 ? await fs.readFile(filePath, 'utf8') : head)
+    parsed = JSON.parse(bytesRead === 4096 ? (await fs.readFile(filePath, 'utf8')).replace(/^﻿/, '') : head)
   } catch {
     return jsonl ? 'claude-code' : 'text'
   }
