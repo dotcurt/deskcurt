@@ -65,6 +65,34 @@ describe('index', () => {
     // omitted createdAt ignores the stored value (timestamp-less docs)
     expect(db.findBySourceTitle('curt', 'Dup', 1)?.relPath).toBe('curt/a.curt')
   })
+  it('get returns the row by relPath, null for unknown relPaths', () => {
+    db.upsert(row({ relPath: 'claude-code/hi.curt', source: 'claude-code', title: 'hi', slug: 'hi' }))
+    const hit = db.get('claude-code/hi.curt')
+    expect(hit?.title).toBe('hi')
+    expect(hit?.relPath).toBe('claude-code/hi.curt')
+    expect(db.get('claude-code/missing.curt')).toBeNull()
+  })
+  it('remove deletes the row and keeps FTS consistent via the delete trigger', () => {
+    db.upsert(row({ relPath: 'a.curt', slug: 'a', title: 'Lease questions', preview: 'draft the lease list' }))
+    expect(db.get('a.curt')).not.toBeNull()
+    db.remove('a.curt')
+    expect(db.get('a.curt')).toBeNull()
+    expect(db.count()).toBe(0)
+    // FTS content table is kept in sync by conversations_ad — a search for
+    // the removed doc's title must return nothing (and must not throw).
+    expect(db.search({ q: 'lease' })).toEqual([])
+    expect(db.search({ q: 'p' })).toEqual([])
+    // removing a non-existent relPath is a no-op, not a throw
+    expect(() => db.remove('never-was.curt')).not.toThrow()
+  })
+  it('remove then re-upsert works (FTS delete+insert round-trip)', () => {
+    db.upsert(row({ relPath: 'b.curt', slug: 'b', title: 'Japan plan', preview: 'kyoto' }))
+    db.remove('b.curt')
+    db.upsert(row({ relPath: 'b.curt', slug: 'b', title: 'Japan plan', preview: 'osaka now' }))
+    expect(db.search({ q: 'japan' }).map(r => r.slug)).toEqual(['b'])
+    expect(db.search({ q: 'osaka' }).map(r => r.slug)).toEqual(['b'])
+    expect(db.search({ q: 'kyoto' })).toEqual([])
+  })
   it('getById returns the row by primary key, null for unknown ids', () => {
     db.upsert(row({ relPath: 'a.curt', slug: 'a' }))
     const hit = db.getById(1)

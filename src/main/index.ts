@@ -7,6 +7,8 @@ export interface IDatabase {
   upsert(row: Omit<IndexRow, 'id'>): void
   search(filters: SearchFilters): IndexRow[]
   findBySourceTitle(source: IndexRow['source'], title: string, msgCount: number, createdAt?: string): IndexRow | null
+  get(relPath: string): IndexRow | null
+  remove(relPath: string): void
   getById(id: number): IndexRow | null
   setStarred(relPath: string, starred: boolean): void
   count(): number
@@ -70,6 +72,16 @@ export function openIndex(libraryOrMemory: string): IDatabase {
       const hit = db.prepare<unknown[], Omit<IndexRow, 'starred'> & { starred: number }>(sql)
         .get(...params)
       return hit ? { ...hit, starred: !!hit.starred } : null
+    },
+    get(relPath) {
+      const hit = db.prepare<unknown[], Omit<IndexRow, 'starred'> & { starred: number }>(
+        `SELECT id, relPath, source, title, slug, createdAt, msgCount, starred, preview FROM conversations WHERE relPath = ?`
+      ).get(relPath)
+      return hit ? { ...hit, starred: !!hit.starred } : null
+    },
+    remove(relPath) {
+      // conversations_ad keeps the FTS content table in sync on delete.
+      db.prepare('DELETE FROM conversations WHERE relPath = ?').run(relPath)
     },
     getById(id) {
       const hit = db.prepare<unknown[], Omit<IndexRow, 'starred'> & { starred: number }>(
