@@ -1,3 +1,3 @@
-export default function App(): JSX.Element {
+export default function App() {
   return <div style={{ padding: 24 }}>deskcurt</div>
 }
