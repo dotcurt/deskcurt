@@ -43,21 +43,24 @@ export function openIndex(libraryOrMemory: string): IDatabase {
   db.exec(SCHEMA)
   const stmtUpsert = db.prepare(`INSERT INTO conversations (relPath, source, title, slug, createdAt, msgCount, starred, preview)
     VALUES (@relPath, @source, @title, @slug, @createdAt, @msgCount, @starred, @preview)
-    ON CONFLICT(relPath) DO UPDATE SET source=@source, title=@title, slug=@slug, createdAt=@createdAt, msgCount=@msgCount, starred=@starred, preview=@preview`)
+    ON CONFLICT(relPath) DO UPDATE SET source=@source, title=@title, slug=@slug, createdAt=@createdAt, msgCount=@msgCount, preview=@preview`)
   return {
     upsert(row) { stmtUpsert.run({ ...row, starred: row.starred ? 1 : 0 }) },
     search(filters) {
       const where: string[] = []
       const params: Record<string, unknown> = {}
-      if (filters.q) { where.push('id IN (SELECT rowid FROM conversations_fts WHERE conversations_fts MATCH @q)'); params.q = filters.q }
+      if (filters.q) {
+        const q = filters.q.split(/\s+/).filter(t => t.length > 0).map(t => `"${t.replace(/"/g, '')}"`).filter(t => t !== '""').join(' ')
+        if (q) { where.push('id IN (SELECT rowid FROM conversations_fts WHERE conversations_fts MATCH @q)'); params.q = q }
+      }
       if (filters.source) { where.push('source = @source'); params.source = filters.source }
       if (filters.starred !== undefined) { where.push('starred = @starred'); params.starred = filters.starred ? 1 : 0 }
       const sql = `SELECT id, relPath, source, title, slug, createdAt, msgCount, starred, preview FROM conversations
         ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY createdAt DESC`
-      return (db.prepare(sql).all(params) as (Omit<IndexRow, 'starred'> & { starred: number })[]).map(r => ({ ...r, starred: !!r.starred }))
+      return db.prepare<Record<string, unknown>, Omit<IndexRow, 'starred'> & { starred: number }>(sql).all(params).map(r => ({ ...r, starred: !!r.starred }))
     },
     setStarred(relPath, starred) { db.prepare('UPDATE conversations SET starred = ? WHERE relPath = ?').run(starred ? 1 : 0, relPath) },
-    count() { return (db.prepare('SELECT COUNT(*) c FROM conversations').get() as { c: number }).c },
+    count() { return db.prepare<[], { c: number }>('SELECT COUNT(*) c FROM conversations').get()!.c },
     close() { db.close() }
   }
 }

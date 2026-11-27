@@ -35,7 +35,21 @@ describe('index', () => {
     db.upsert(row({ relPath: 'b.curt', slug: 'b', createdAt: '2026-06-01T00:00:00Z' }))
     expect(db.search({}).map(r => r.slug)).toEqual(['b', 'a'])
   })
-  it('persists to <library>/.deskcurt/index.db and setStarred works', () => {
+  it('upsert does not clobber starred', () => {
+    db.upsert(row({ relPath: 'a.curt', slug: 'a' }))
+    db.setStarred('a.curt', true)
+    db.upsert(row({ relPath: 'a.curt', slug: 'a', msgCount: 5 }))
+    expect(db.search({ starred: true }).map(r => r.slug)).toEqual(['a'])
+  })
+  it('search does not throw on ordinary FTS-unfriendly queries', () => {
+    db.upsert(row({ relPath: 'a.curt', slug: 'a', title: "Re: it's a test", preview: 'foo-bar baz' }))
+    expect(db.search({ q: "it's" }).map(r => r.slug)).toEqual(['a'])
+    expect(db.search({ q: 'foo-bar' }).map(r => r.slug)).toEqual(['a'])
+    expect(() => db.search({ q: 'a "b' })).not.toThrow()
+    expect(() => db.search({ q: 'AND' })).not.toThrow()
+    expect(() => db.search({ q: '(' })).not.toThrow()
+  })
+  it('persists to <library>/.deskcurt/index.db, setStarred works, and survives reopen', () => {
     const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-lib-'))
     const db2 = openIndex(lib)
     db2.upsert(row({ relPath: 's.curt', slug: 's' }))
@@ -43,5 +57,10 @@ describe('index', () => {
     expect(fs.existsSync(path.join(lib, '.deskcurt', 'index.db'))).toBe(true)
     expect(db2.search({ starred: true }).map(r => r.slug)).toEqual(['s'])
     db2.close()
+    const db3 = openIndex(lib)
+    expect(db3.count()).toBe(1)
+    expect(db3.search({ starred: true }).map(r => r.slug)).toEqual(['s'])
+    expect(db3.search({ q: 'p' }).map(r => r.slug)).toEqual(['s'])
+    db3.close()
   })
 })
