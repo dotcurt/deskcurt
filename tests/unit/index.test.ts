@@ -58,6 +58,13 @@ describe('index', () => {
     expect(db.findBySourceTitle('chatgpt', 'hi', 1)).toBeNull()
     expect(db.findBySourceTitle('claude-code', 'nope', 1)).toBeNull()
   })
+  it('findBySourceTitle matches createdAt when given', () => {
+    db.upsert(row({ relPath: 'curt/a.curt', title: 'Dup', slug: 'dup', createdAt: '2024-01-01T00:00:00.000Z' }))
+    expect(db.findBySourceTitle('curt', 'Dup', 1, '2024-01-01T00:00:00.000Z')?.relPath).toBe('curt/a.curt')
+    expect(db.findBySourceTitle('curt', 'Dup', 1, '2024-02-02T00:00:00.000Z')).toBeNull()
+    // omitted createdAt ignores the stored value (timestamp-less docs)
+    expect(db.findBySourceTitle('curt', 'Dup', 1)?.relPath).toBe('curt/a.curt')
+  })
   it('persists to <library>/.deskcurt/index.db, setStarred works, and survives reopen', () => {
     const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-lib-'))
     const db2 = openIndex(lib)

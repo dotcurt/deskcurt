@@ -16,7 +16,10 @@ beforeEach(() => {
   lib = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-pipeline-'))
   ctx = { library: lib, db: openIndex(':memory:') }
 })
-afterEach(() => { ctx.db.close() })
+afterEach(() => {
+  ctx.db.close()
+  fs.rmSync(lib, { recursive: true, force: true })
+})
 
 const rowForFile = (relPath: string) => ctx.db.search({}).find((r) => r.relPath === relPath)
 
@@ -115,6 +118,33 @@ describe('ingestPath', () => {
     expect(r.relPath).toMatch(/^curt\/untitled-20240301\.curt$/)
     expect(fs.existsSync(path.join(lib, 'curt', 'untitled-20240301.curt'))).toBe(true)
     fs.rmSync(tmp, { recursive: true, force: true })
+  })
+
+  it('keeps same-title docs with different createdAt (no silent overwrite)', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-dup-'))
+    const created = ['2024-01-01T00:00:00.000Z', '2024-02-02T00:00:00.000Z']
+    for (let i = 0; i < created.length; i++) {
+      const p = path.join(tmp, `dup-${i + 1}.curt`)
+      writeCurt({ title: 'Dup', createdAt: created[i], messages: [{ role: 'user', content: 'same content' }] }, p)
+      const r = await ingestPath(p, ctx)
+      expect(r.state).toBe('converted')
+    }
+    fs.rmSync(tmp, { recursive: true, force: true })
+    expect(ctx.db.count()).toBe(2)
+    expect(fs.readdirSync(path.join(lib, 'curt')).sort()).toEqual(['dup-2.curt', 'dup.curt'])
+  })
+
+  it('never dedups untitled-derived slugs (both same-day docs preserved)', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-untd-'))
+    for (const name of ['a.curt', 'b.curt']) {
+      const p = path.join(tmp, name)
+      writeCurt({ title: '会議', createdAt: '2024-03-01T00:00:00.000Z', messages: [{ role: 'user', content: 'hello' }] }, p)
+      const r = await ingestPath(p, ctx)
+      expect(r.state).toBe('converted')
+    }
+    fs.rmSync(tmp, { recursive: true, force: true })
+    expect(ctx.db.count()).toBe(2)
+    expect(fs.readdirSync(path.join(lib, 'curt')).sort()).toEqual(['untitled-20240301-2.curt', 'untitled-20240301.curt'])
   })
 
   it('reports failed for a corrupt non-curt file of a known format', async () => {

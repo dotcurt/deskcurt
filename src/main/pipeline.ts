@@ -87,13 +87,19 @@ async function storeDoc(doc: CurtDoc, source: Source, ctx: PipelineCtx, rawBytes
   const dir = sourceDir(ctx.library, source)
   let slug = slugify(doc.title)
   if (slug === 'untitled') slug = `${slug}-${stamp(doc.createdAt)}`
-  // Re-import dedup: same source+title+msgCount overwrites the existing file
-  // instead of piling up title-2.curt.
-  const existing = ctx.db.findBySourceTitle(source, doc.title, doc.messages.length)
+  // Re-import dedup: same source+title+msgCount+createdAt overwrites the
+  // existing file instead of piling up title-2.curt. createdAt shrinks the
+  // collision window (docs omitted from the key only when the source has no
+  // timestamp at all). Untitled-derived slugs never dedup — the user could
+  // not recognize an 'untitled-...' file as a duplicate of this doc.
+  const existing = slug.startsWith('untitled-')
+    ? null
+    : ctx.db.findBySourceTitle(source, doc.title, doc.messages.length, doc.createdAt)
   const dest = existing ? path.join(ctx.library, existing.relPath) : uniquify(dir, `${slug}.curt`)
   if (rawBytes) await fs.writeFile(dest, rawBytes)
   else writeCurt(doc, dest)
-  const row = rowFor(dest, ctx.library, doc, source, slug)
+  // On overwrite, keep the stored slug so row and filename don't drift.
+  const row = rowFor(dest, ctx.library, doc, source, existing ? existing.slug : slug)
   ctx.db.upsert(row)
   return { state: 'converted', relPath: row.relPath, source, title: doc.title }
 }

@@ -6,7 +6,7 @@ import type { IndexRow, SearchFilters } from '../shared/types'
 export interface IDatabase {
   upsert(row: Omit<IndexRow, 'id'>): void
   search(filters: SearchFilters): IndexRow[]
-  findBySourceTitle(source: IndexRow['source'], title: string, msgCount: number): IndexRow | null
+  findBySourceTitle(source: IndexRow['source'], title: string, msgCount: number, createdAt?: string): IndexRow | null
   setStarred(relPath: string, starred: boolean): void
   count(): number
   close(): void
@@ -60,11 +60,14 @@ export function openIndex(libraryOrMemory: string): IDatabase {
         ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY createdAt DESC`
       return db.prepare<Record<string, unknown>, Omit<IndexRow, 'starred'> & { starred: number }>(sql).all(params).map(r => ({ ...r, starred: !!r.starred }))
     },
-    findBySourceTitle(source, title, msgCount) {
+    findBySourceTitle(source, title, msgCount, createdAt) {
+      const conds = ['source = ?', 'title = ?', 'msgCount = ?']
+      const params: unknown[] = [source, title, msgCount]
+      if (createdAt !== undefined) { conds.push('createdAt = ?'); params.push(createdAt) }
       const sql = `SELECT id, relPath, source, title, slug, createdAt, msgCount, starred, preview FROM conversations
-        WHERE source = ? AND title = ? AND msgCount = ? ORDER BY createdAt DESC LIMIT 1`
+        WHERE ${conds.join(' AND ')} ORDER BY createdAt DESC LIMIT 1`
       const hit = db.prepare<unknown[], Omit<IndexRow, 'starred'> & { starred: number }>(sql)
-        .get(source, title, msgCount)
+        .get(...params)
       return hit ? { ...hit, starred: !!hit.starred } : null
     },
     setStarred(relPath, starred) { db.prepare('UPDATE conversations SET starred = ? WHERE relPath = ?').run(starred ? 1 : 0, relPath) },

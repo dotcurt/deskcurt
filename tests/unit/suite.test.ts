@@ -60,6 +60,6 @@ describe('convertVia wildchat', () => {
     expect(doc.messages[1].timestamp).toBe(1705314605) // epoch seconds
   })
   it('throws on a record without a usable conversation array', () => {
-    expect(() => convertVia('wildchat', '{"conversation_id":"x","messages":[]}')).toThrow()
+    expect(() => convertVia('wildchat', '{"conversation_hash":"x","conversation":{}}')).toThrow()
   })
 })
