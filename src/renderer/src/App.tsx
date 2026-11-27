@@ -6,6 +6,8 @@ import type { SourceFilter } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
 import type { ViewMode } from './components/Toolbar'
 import { Library } from './components/Library'
+import { ReadingPane } from './components/ReadingPane'
+import type { PaneBody } from './components/ReadingPane'
 import { ImportResults } from './components/ImportResults'
 import { NeedsHelp } from './components/NeedsHelp'
 import type { SortDir, SortKey } from './components/RowList'
@@ -25,6 +27,8 @@ export default function App(): JSX.Element {
   const [sortKey, setSortKey] = useState<SortKey>('createdAt')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [paneBody, setPaneBody] = useState<PaneBody>({ kind: 'loading' })
+  const [copyNote, setCopyNote] = useState<string | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dismissTimer = useRef<number | undefined>(undefined)
@@ -139,6 +143,53 @@ export default function App(): JSX.Element {
 
   const starredCount = useMemo(() => rows.filter(r => r.starred).length, [rows])
 
+  const selectedRow = useMemo(() => rows.find(r => r.id === selectedId) ?? null, [rows, selectedId])
+  const selectedRelPath = selectedRow?.relPath ?? null
+
+  // Reading pane load. Keyed on relPath (stable across row refreshes, so a
+  // re-index does not refetch an open conversation); the cancelled flag makes
+  // a fast row-swap drop the stale response instead of clobbering the pane.
+  useEffect(() => {
+    if (selectedRelPath === null) return
+    let cancelled = false
+    setPaneBody({ kind: 'loading' })
+    setCopyNote(null)
+    window.deskcurt
+      .readConversation(selectedRelPath)
+      .then(conv => {
+        if (!cancelled) setPaneBody({ kind: 'data', conversation: conv })
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return
+        setPaneBody({
+          kind: 'error',
+          message: e instanceof Error ? e.message.slice(0, 120) : 'read failed'
+        })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedRelPath])
+
+  const closePane = useCallback((): void => setSelectedId(null), [])
+
+  const revealSelected = useCallback((): void => {
+    if (selectedRelPath !== null) void window.deskcurt.revealInExplorer(selectedRelPath)
+  }, [selectedRelPath])
+
+  const copySelected = useCallback((): void => {
+    if (selectedRelPath === null) return
+    // Task 19 implements the real copy; until then surface the rejection as
+    // an inline note instead of swallowing it.
+    window.deskcurt.copyFileToClipboard(selectedRelPath).catch((e: unknown) => {
+      setCopyNote(
+        e instanceof Error
+          ? `${e.message.slice(0, 80)} — copy arrives later`
+          : 'copy arrives later'
+      )
+    })
+  }, [selectedRelPath])
+
   const handleSort = useCallback(
     (key: SortKey): void => {
       // Next key+dir computed from current state outside any updater —
@@ -205,17 +256,29 @@ export default function App(): JSX.Element {
           onReadModeChange={setReadMode}
           onImport={() => fileInputRef.current?.click()}
         />
-        <Library
-          rows={visibleRows}
-          loading={loading}
-          viewMode={viewMode}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={handleSort}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onImport={() => fileInputRef.current?.click()}
-        />
+        <div className="main-body">
+          <Library
+            rows={visibleRows}
+            loading={loading}
+            viewMode={viewMode}
+            sortKey={sortKey}
+            sortDir={sortDir}
+            onSort={handleSort}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            onImport={() => fileInputRef.current?.click()}
+          />
+          {selectedRelPath !== null && selectedRow !== null && (
+            <ReadingPane
+              title={selectedRow.title}
+              body={paneBody}
+              copyNote={copyNote}
+              onClose={closePane}
+              onReveal={revealSelected}
+              onCopy={copySelected}
+            />
+          )}
+        </div>
       </main>
       {results !== null && results.length > 0 && (
         <ImportResults results={results} onDismiss={dismissResults} />

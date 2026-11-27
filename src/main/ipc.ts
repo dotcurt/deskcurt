@@ -146,7 +146,7 @@ export function readConversationFile(library: string, relPath: string, source: S
   return {
     title: parsed.title,
     source,
-    createdAt: parsed.createdAt,
+    createdAt: parsed.createdAt ?? '',
     messages: parsed.messages.map(m => ({
       role: m.role,
       content: m.content,
