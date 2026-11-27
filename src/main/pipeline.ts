@@ -91,7 +91,7 @@ export async function planAndWrite(doc: CurtDoc, source: Source, ctx: PipelineCt
   // A converter that yields nothing (e.g. a log-file .jsonl sniffed as
   // claude-code) produced no conversation — fail before writing anything.
   if (doc.messages.length === 0) {
-    return { state: 'failed', reason: 'no messages found — not a conversation export (or use Paste import)' }
+    return { state: 'failed', reason: 'no messages found — not a conversation export' }
   }
   const dir = sourceDir(ctx.library, source)
   let slug = slugify(doc.title)

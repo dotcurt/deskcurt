@@ -3,6 +3,7 @@ import path from 'node:path'
 import { openIndex } from './index'
 import type { IDatabase } from './index'
 import { ingestPath } from './pipeline'
+import { ingestPaste } from './clipboard'
 import { sweepZip } from './zip'
 import { resolveInside } from './containment'
 import { loadSettings, saveSettings } from './settings'
@@ -109,9 +110,15 @@ export function initIpc(): void {
     return results
   })
 
-  // Task 9 swaps in the real paste importer (title + text -> pasted .curt).
-  ipcMain.handle('import:paste', () =>
-    ({ state: 'unsupported' as const, reason: 'paste import arrives in Milestone 2' }))
+  // Paste door. IPC payloads arrive as unknown over the wire — non-string
+  // title/text must yield a failed result, not throw out of the handler.
+  ipcMain.handle('import:paste', (_e, title: unknown, text: unknown) => {
+    if (typeof title !== 'string' || typeof text !== 'string') {
+      return { state: 'failed' as const, reason: 'paste needs a title and text' }
+    }
+    const c = assertCtx()
+    return ingestPaste(title, text, { library: c.settings.library, db: c.db })
+  })
 
   // Bulk zip sweep. Preload pins the progress contract: it registers a
   // listener `(_e, done, total, r)` on `import:zip:progress:<seqId>` — three
