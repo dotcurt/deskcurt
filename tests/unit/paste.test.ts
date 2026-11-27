@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { openIndex as realOpenIndex } from '../../src/main/index'
-import { splitSpeakers } from '../../src/main/clipboard'
-import { ingestPaste } from '../../src/main/clipboard'
+import { splitSpeakers, ingestPaste } from '../../src/main/clipboard'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -127,12 +126,27 @@ describe('ingestPaste', () => {
     const db = realOpenIndex(':memory:')
     const text = 'You: a\nAI: b'
     const r1 = await ingestPaste('Dup Test', text, { library: lib, db })
-    await new Promise(r => setTimeout(r, 20)) // let the clock move past r1's write
     const r2 = await ingestPaste('Dup Test', text, { library: lib, db })
     expect(r1.state).toBe('converted')
     expect(r2.relPath).toBe(r1.relPath)
     expect(fs.readdirSync(path.join(lib, 'pasted')).length).toBe(1)
     expect(db.search({}).length).toBe(1)
+    db.close()
+  })
+
+  it('preserves two distinct defaulted-title pastes even with equal msgCount', async () => {
+    const db = realOpenIndex(':memory:')
+    // Same msgCount (1) and the same default title — without the dedup skip
+    // these would silently overwrite each other.
+    const r1 = await ingestPaste('', 'You: first chat about cats', { library: lib, db })
+    const r2 = await ingestPaste('', 'You: second chat about dogs', { library: lib, db })
+    expect(r1.state).toBe('converted')
+    expect(r2.state).toBe('converted')
+    expect(r2.relPath).not.toBe(r1.relPath)
+    expect(fs.readdirSync(path.join(lib, 'pasted')).length).toBe(2)
+    const rows = db.search({})
+    expect(rows.length).toBe(2)
+    expect(new Set(rows.map(r => r.preview))).toEqual(new Set(['first chat about cats', 'second chat about dogs']))
     db.close()
   })
 

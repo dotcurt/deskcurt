@@ -85,9 +85,11 @@ function rowFor(dest: string, library: string, doc: CurtDoc, source: Source, slu
 /**
  * Naming + file write + index upsert for one converted document. Extracted
  * from the old storeDoc so the ZIP sweep reuses the identical slug/dedup/
- * write logic — the index stays single-writer (main thread only).
+ * write logic — the index stays single-writer (main thread only). `dedup`
+ * (default true) lets a caller opt out when a meaningful-title key cannot be
+ * formed (e.g. paste with the fallback title).
  */
-export async function planAndWrite(doc: CurtDoc, source: Source, ctx: PipelineCtx, rawBytes?: Buffer): Promise<ImportResult> {
+export async function planAndWrite(doc: CurtDoc, source: Source, ctx: PipelineCtx, rawBytes?: Buffer, dedup = true): Promise<ImportResult> {
   // A converter that yields nothing (e.g. a log-file .jsonl sniffed as
   // claude-code) produced no conversation — fail before writing anything.
   if (doc.messages.length === 0) {
@@ -101,9 +103,9 @@ export async function planAndWrite(doc: CurtDoc, source: Source, ctx: PipelineCt
   // collision window (docs omitted from the key only when the source has no
   // timestamp at all). Untitled-derived slugs never dedup — the user could
   // not recognize an 'untitled-...' file as a duplicate of this doc.
-  const existing = slug.startsWith('untitled-')
-    ? null
-    : ctx.db.findBySourceTitle(source, doc.title, doc.messages.length, doc.createdAt)
+  const existing = dedup && !slug.startsWith('untitled-')
+    ? ctx.db.findBySourceTitle(source, doc.title, doc.messages.length, doc.createdAt)
+    : null
   const dest = existing ? path.join(ctx.library, existing.relPath) : uniquify(dir, `${slug}.curt`)
   if (rawBytes) await fs.writeFile(dest, rawBytes)
   else writeCurt(doc, dest)
