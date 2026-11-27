@@ -73,6 +73,35 @@ function walkFiles(dir: string): string[] {
 }
 
 /**
+ * Layer 2 extraction defense, run after extractAllTo. The real escape vector
+ * is a symlink entry (adm-zip CVE-2026-76845): layer 1's name check validates
+ * only the entry NAME and cannot see where a link points, and a symlinked
+ * directory inside the tree redirects every later read/write. So lstat every
+ * entry and abort on symlinks and anything that is not a regular file or
+ * directory. The resolved-startsWith containment check is belt-and-braces on
+ * top; the primary defenses are layer 1 plus adm-zip's own sanitization.
+ * Exported for tests (Windows cannot always create the simulating fixture).
+ */
+export function assertNoEscapes(tempDir: string): void {
+  const stack = [tempDir]
+  while (stack.length > 0) {
+    const dir = stack.pop()!
+    for (const name of fs.readdirSync(dir)) {
+      const p = path.join(dir, name)
+      // lstat, not stat: stat would follow the very link we are hunting.
+      const st = fs.lstatSync(p)
+      if (st.isSymbolicLink()) throw new ZipAbort('unsafe zip entry')
+      if (st.isDirectory()) stack.push(p)
+      else if (!st.isFile()) throw new ZipAbort('unsafe zip entry')
+      const resolved = path.resolve(p)
+      if (resolved !== tempDir && !resolved.startsWith(tempDir + path.sep)) {
+        throw new ZipAbort('unsafe zip entry')
+      }
+    }
+  }
+}
+
+/**
  * Extract + classify a zip into conversation units. Exported as the test/
  * diagnostics seam: callers own the returned tempDir cleanup (sweepZip always
  * cleans up in its own finally).
@@ -97,14 +126,7 @@ export async function extractUnits(zipPath: string): Promise<ZipSweep> {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), TEMP_PREFIX))
   try {
     zip.extractAllTo(tempDir, true)
-    // Defense in depth: verify nothing landed outside the temp dir even if a
-    // future extraction library regresses on sanitization.
-    for (const f of walkFiles(tempDir)) {
-      const resolved = path.resolve(f)
-      if (resolved !== tempDir && !resolved.startsWith(tempDir + path.sep)) {
-        throw new ZipAbort('unsafe zip entry')
-      }
-    }
+    assertNoEscapes(tempDir)
   } catch (e) {
     fs.rmSync(tempDir, { recursive: true, force: true })
     throw e
@@ -217,7 +239,14 @@ async function sweepInline(zipPath: string, ctx: PipelineCtx, onProgress: ZipPro
       const r = await unitResult(convertUnit(unit), ctx)
       done++
       results.push(r)
-      onProgress(done, sweep.units.length, r)
+      try {
+        onProgress(done, sweep.units.length, r)
+      } catch {
+        // Progress consumer died (e.g. renderer reload destroyed the
+        // sender): stop the sweep, settle with the partial results — the
+        // units already written and indexed are kept.
+        return results
+      }
     }
     return results
   } finally {
@@ -243,7 +272,15 @@ function sweepViaWorker(workerFile: string, zipPath: string, ctx: PipelineCtx, o
     const emit = (r: ImportResult): void => {
       done++
       results.push(r)
-      onProgress(done, total, r)
+      try {
+        onProgress(done, total, r)
+      } catch {
+        // Progress consumer died mid-stream: abort the sweep, settle the
+        // invoke with partial results instead of wedging the chain. The
+        // throw is caught here so the message chain stays resolved.
+        void worker.terminate()
+        finish(results)
+      }
     }
     worker.on('message', (m: WorkerMsg) => {
       chain = chain.then(async () => {

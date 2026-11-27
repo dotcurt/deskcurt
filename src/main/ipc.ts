@@ -124,6 +124,10 @@ export function initIpc(): void {
     const c = assertCtx()
     const channel = `import:zip:progress:${seqId}`
     return sweepZip(String(zipPath), { library: c.settings.library, db: c.db }, (done, total, r) => {
+      // A renderer reload destroys the sender mid-sweep; sending to it throws
+      // and would wedge the invoke. Throwing here is the signal sweepZip uses
+      // to abort cleanly and settle with the partial results.
+      if (e.sender.isDestroyed()) throw new Error('renderer gone')
       e.sender.send(channel, done, total, r)
     })
   })

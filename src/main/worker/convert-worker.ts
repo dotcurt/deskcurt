@@ -23,6 +23,10 @@ async function run(zipPath: string): Promise<void> {
       port.postMessage(start)
       for (const unit of sweep.units) port.postMessage(convertUnit(unit))
       port.postMessage({ type: 'done' } satisfies WorkerMsg)
+      // The parentPort listener pins the event loop — without close() every
+      // successful sweep leaks a live worker thread. close() after the final
+      // message lets the queued done flush, then the worker exits.
+      port.close()
     } finally {
       fs.rmSync(sweep.tempDir, { recursive: true, force: true })
     }
@@ -30,5 +34,6 @@ async function run(zipPath: string): Promise<void> {
     const reason = e instanceof ZipAbort ? e.message : 'zip sweep failed in worker'
     const fatal: WorkerMsg = { type: 'fatal', reason }
     port.postMessage(fatal)
+    port.close()
   }
 }

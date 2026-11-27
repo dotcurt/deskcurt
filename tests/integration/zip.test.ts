@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import AdmZip from 'adm-zip'
-import { sweepZip, extractUnits, ZipAbort } from '../../src/main/zip'
+import { sweepZip, extractUnits, ZipAbort, assertNoEscapes } from '../../src/main/zip'
 import { openIndex } from '../../src/main/index'
 import { writeCurt, parseCurt } from '../../src/main/converters/emit'
 import type { ImportResult } from '../../src/shared/types'
@@ -248,5 +248,40 @@ describe('sweepZip', () => {
     expect(results.map((r) => r.state).sort()).toEqual(['converted', 'unsupported'])
     expect(results.find((r) => r.state === 'unsupported')!.reason).toContain('100MB')
     expect(ctx.db.count()).toBe(1)
+  })
+
+  it('a throwing progress callback aborts the sweep and settles with partial results', async () => {
+    const zipPath = makeZip({
+      'conversations.json': JSON.stringify([gptEntry('p1'), gptEntry('p2'), gptEntry('p3')])
+    })
+    let calls = 0
+    const results = await sweepZip(zipPath, ctx, () => {
+      calls++
+      if (calls === 2) throw new Error('sender destroyed')
+    })
+    // renderer reload mid-sweep: invoke must settle, units already written
+    // and indexed stay; the rest of the batch is dropped
+    expect(results).toHaveLength(2)
+    expect(results.every((r) => r.state === 'converted')).toBe(true)
+    expect(ctx.db.count()).toBe(2)
+  })
+
+  it('rejects a symlink inside the extraction tree (the real escape vector)', (ctx) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-zip-'))
+    try {
+      const target = path.join(dir, 'target.txt')
+      fs.writeFileSync(target, 'x')
+      try {
+        // adm-zip cannot produce symlink entries, so the vector is simulated
+        // by hand-placing the link before the containment walk (same lstat
+        // branch a hostile symlink-carrying archive would hit)
+        fs.symlinkSync(target, path.join(dir, 'link.txt'))
+      } catch {
+        ctx.skip() // Windows without developer-mode/admin cannot create symlinks
+      }
+      expect(() => assertNoEscapes(dir)).toThrow('unsafe zip entry')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
