@@ -1,0 +1,63 @@
+import Database from 'better-sqlite3'
+import fs from 'node:fs'
+import path from 'node:path'
+import type { IndexRow, SearchFilters } from '../shared/types'
+
+export interface IDatabase {
+  upsert(row: Omit<IndexRow, 'id'>): void
+  search(filters: SearchFilters): IndexRow[]
+  setStarred(relPath: string, starred: boolean): void
+  count(): number
+  close(): void
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS conversations (
+  id INTEGER PRIMARY KEY,
+  relPath TEXT UNIQUE NOT NULL,
+  source TEXT NOT NULL,
+  title TEXT NOT NULL,
+  slug TEXT NOT NULL,
+  createdAt TEXT NOT NULL,
+  msgCount INTEGER NOT NULL,
+  starred INTEGER NOT NULL DEFAULT 0,
+  preview TEXT NOT NULL
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS conversations_fts USING fts5(title, preview, content='conversations', content_rowid='id');
+CREATE TRIGGER IF NOT EXISTS conversations_ai AFTER INSERT ON conversations BEGIN
+  INSERT INTO conversations_fts(rowid, title, preview) VALUES (new.id, new.title, new.preview);
+END;
+CREATE TRIGGER IF NOT EXISTS conversations_ad AFTER DELETE ON conversations BEGIN
+  INSERT INTO conversations_fts(conversations_fts, rowid, title, preview) VALUES ('delete', old.id, old.title, old.preview);
+END;
+CREATE TRIGGER IF NOT EXISTS conversations_au AFTER UPDATE OF title, preview ON conversations BEGIN
+  INSERT INTO conversations_fts(conversations_fts, rowid, title, preview) VALUES ('delete', old.id, old.title, old.preview);
+  INSERT INTO conversations_fts(rowid, title, preview) VALUES (new.id, new.title, new.preview);
+END;
+`
+
+export function openIndex(libraryOrMemory: string): IDatabase {
+  const dir = libraryOrMemory === ':memory:' ? undefined : path.join(libraryOrMemory, '.deskcurt')
+  if (dir) fs.mkdirSync(dir, { recursive: true })
+  const db = new Database(dir ? path.join(dir, 'index.db') : ':memory:')
+  db.exec(SCHEMA)
+  const stmtUpsert = db.prepare(`INSERT INTO conversations (relPath, source, title, slug, createdAt, msgCount, starred, preview)
+    VALUES (@relPath, @source, @title, @slug, @createdAt, @msgCount, @starred, @preview)
+    ON CONFLICT(relPath) DO UPDATE SET source=@source, title=@title, slug=@slug, createdAt=@createdAt, msgCount=@msgCount, starred=@starred, preview=@preview`)
+  return {
+    upsert(row) { stmtUpsert.run({ ...row, starred: row.starred ? 1 : 0 }) },
+    search(filters) {
+      const where: string[] = []
+      const params: Record<string, unknown> = {}
+      if (filters.q) { where.push('id IN (SELECT rowid FROM conversations_fts WHERE conversations_fts MATCH @q)'); params.q = filters.q }
+      if (filters.source) { where.push('source = @source'); params.source = filters.source }
+      if (filters.starred !== undefined) { where.push('starred = @starred'); params.starred = filters.starred ? 1 : 0 }
+      const sql = `SELECT id, relPath, source, title, slug, createdAt, msgCount, starred, preview FROM conversations
+        ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY createdAt DESC`
+      return (db.prepare(sql).all(params) as (Omit<IndexRow, 'starred'> & { starred: number })[]).map(r => ({ ...r, starred: !!r.starred }))
+    },
+    setStarred(relPath, starred) { db.prepare('UPDATE conversations SET starred = ? WHERE relPath = ?').run(starred ? 1 : 0, relPath) },
+    count() { return (db.prepare('SELECT COUNT(*) c FROM conversations').get() as { c: number }).c },
+    close() { db.close() }
+  }
+}

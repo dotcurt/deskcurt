@@ -1,0 +1,47 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { openIndex } from '../../src/main/index'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+let db: ReturnType<typeof openIndex>
+beforeEach(() => { db = openIndex(':memory:') })
+
+const row = (over: Partial<Parameters<typeof db.upsert>[0]> = {}): Parameters<typeof db.upsert>[0] => ({
+  relPath: 'x.curt', source: 'curt', title: 'X', slug: 'x',
+  createdAt: '2026-01-01T00:00:00Z', msgCount: 1, starred: false, preview: 'p', ...over
+})
+
+describe('index', () => {
+  it('upserts by relPath (idempotent)', () => {
+    db.upsert(row({ relPath: 'chatgpt/trip.curt', title: 'Trip' }))
+    db.upsert(row({ relPath: 'chatgpt/trip.curt', title: 'Trip', msgCount: 3 }))
+    expect(db.search({}).length).toBe(1)
+    expect(db.search({})[0].msgCount).toBe(3)
+  })
+  it('FTS searches title + preview', () => {
+    db.upsert(row({ relPath: 'a.curt', title: 'Lease questions', preview: 'draft the lease question list' }))
+    db.upsert(row({ relPath: 'b.curt', title: 'Japan plan', preview: 'kyoto in march' }))
+    expect(db.search({ q: 'lease' }).map(r => r.slug)).toEqual(['x'])
+  })
+  it('filters by source and starred', () => {
+    db.upsert(row({ relPath: 'a.curt', source: 'curt', slug: 'a', starred: true }))
+    db.upsert(row({ relPath: 'b.curt', source: 'chatgpt', slug: 'b' }))
+    expect(db.search({ source: 'chatgpt' }).map(r => r.slug)).toEqual(['b'])
+    expect(db.search({ starred: true }).map(r => r.slug)).toEqual(['a'])
+  })
+  it('orders reverse-chron by createdAt', () => {
+    db.upsert(row({ relPath: 'a.curt', slug: 'a', createdAt: '2026-01-01T00:00:00Z' }))
+    db.upsert(row({ relPath: 'b.curt', slug: 'b', createdAt: '2026-06-01T00:00:00Z' }))
+    expect(db.search({}).map(r => r.slug)).toEqual(['b', 'a'])
+  })
+  it('persists to <library>/.deskcurt/index.db and setStarred works', () => {
+    const lib = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-lib-'))
+    const db2 = openIndex(lib)
+    db2.upsert(row({ relPath: 's.curt', slug: 's' }))
+    db2.setStarred('s.curt', true)
+    expect(fs.existsSync(path.join(lib, '.deskcurt', 'index.db'))).toBe(true)
+    expect(db2.search({ starred: true }).map(r => r.slug)).toEqual(['s'])
+    db2.close()
+  })
+})
