@@ -25,11 +25,22 @@ export async function detectFormat(filePath: string): Promise<DetectedFormat | n
     return null
   }
   if (head.startsWith('PK')) return 'zip' // zip without .zip extension
+  // NDJSON sniff: first line parses as JSON AND (≥2 non-empty lines OR .jsonl ext).
+  const lines = head.split('\n')
+  let jsonl = false
+  if (lines[0].trim().startsWith('{')) {
+    try {
+      JSON.parse(lines[0])
+      jsonl = lines.filter((l) => l.trim()).length >= 2 || ext === '.jsonl'
+    } catch {
+      /* not jsonl */
+    }
+  }
   let parsed: unknown
   try {
     parsed = JSON.parse(head.length >= 4096 ? await fs.readFile(filePath, 'utf8') : head)
   } catch {
-    return 'text'
+    return jsonl ? 'claude-code' : 'text'
   }
   if (parsed && typeof parsed === 'object') {
     if (Array.isArray(parsed)) {
@@ -44,13 +55,5 @@ export async function detectFormat(filePath: string): Promise<DetectedFormat | n
       if ('conversation_id' in o && 'messages' in o) return 'wildchat'
     }
   }
-  if (/\n/.test(head) && head.split('\n')[0].trim().startsWith('{')) {
-    try {
-      JSON.parse(head.split('\n')[0])
-      return 'claude-code'
-    } catch {
-      /* not jsonl */
-    }
-  }
-  return 'text'
+  return jsonl ? 'claude-code' : 'text'
 }

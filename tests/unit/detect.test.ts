@@ -11,6 +11,9 @@ describe('detectFormat', () => {
   it('detects claude-code JSONL', async () => {
     expect(await detectFormat(fx('sample.jsonl'))).toBe('claude-code')
   })
+  it('detects multi-line claude-code JSONL', async () => {
+    expect(await detectFormat(fx('multi.jsonl'))).toBe('claude-code')
+  })
   it('detects claude.ai export json', async () => {
     expect(await detectFormat(fx('claudeai-export.json'))).toBe('claudeai')
   })
