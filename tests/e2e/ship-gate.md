@@ -1,7 +1,7 @@
 # deskcurt v0 — Ship Gate (manual smoke, Jordan)
 
 Run top to bottom against the freshly built installer
-(`dist/deskcurt Setup 0.1.0.exe`, built from `2cc81ab`). Every step has an
+(`dist/deskcurt Setup 0.1.0.exe`, built from `548392d`). Every step has an
 expected outcome. If a step fails, write one line on the `FAIL:` line under it
 and keep going — the ledger of failures at the bottom is the ship decision.
 
