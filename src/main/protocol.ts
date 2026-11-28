@@ -57,6 +57,15 @@ export function curtisUrlFilePath(url: string): string | null {
   // curtis://file//mnt/a.curt parses as host 'file' + pathname '//mnt/a.curt'
   // — strip the leading slashes so the fallback yields a usable path.
   const pathname = parsed.pathname.replace(/^\/+/, '')
-  if (pathname.toLowerCase().endsWith('.curt')) return decodeURIComponent(pathname)
+  if (pathname.toLowerCase().endsWith('.curt')) {
+    // Malformed percent-encoding (%zz) throws URIError, which would escape
+    // the caller's try and silently drop the whole launch batch. The
+    // contract here is null-on-malformed — swallow into null.
+    try {
+      return decodeURIComponent(pathname)
+    } catch {
+      return null
+    }
+  }
   return null
 }

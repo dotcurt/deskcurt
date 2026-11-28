@@ -100,15 +100,26 @@ export default function App(): JSX.Element {
   }, [debouncedQuery, sourceFilter, starredOnly, refreshNonce])
 
   // Deep-link imports (double-clicked .curt, curtis:// activation) land in
-  // main, not in runImport. Main pushes library:changed after its ingest;
-  // refresh rows and re-select the imported conversation when one was given.
+  // main, not in runImport. Main pushes library:changed with the FULL
+  // results: failures route into the same banner machinery as runImport
+  // (a vanished file must not read as "nothing happened"), a converted
+  // entry triggers re-selection after the row refresh.
   useEffect(() => {
-    const off = window.deskcurt.onLibraryChanged(relPath => {
+    const off = window.deskcurt.onLibraryChanged(batch => {
       void (async () => {
         await refreshRows()
-        if (!relPath) return
+        const failures = batch.filter(r => r.state !== 'converted')
+        if (failures.length > 0) {
+          setResults(cur => {
+            const prev = (cur ?? []).filter(r => r.state !== 'converted')
+            const next = [...prev, ...failures]
+            return next.length > 0 ? next : null
+          })
+        }
+        const converted = batch.find(r => r.state === 'converted' && r.relPath != null)
+        if (!converted?.relPath) return
         const rows = await window.deskcurt.listRows()
-        const row = rows.find(r => r.relPath === relPath)
+        const row = rows.find(r => r.relPath === converted.relPath)
         if (row) setSelectedId(row.id)
       })()
     })

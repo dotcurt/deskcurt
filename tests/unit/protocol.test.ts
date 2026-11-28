@@ -68,4 +68,11 @@ describe('curtisUrlFilePath', () => {
   it('returns null for malformed URLs', () => {
     expect(curtisUrlFilePath('not a url')).toBeNull()
   })
+
+  it('returns null (no throw) for malformed percent-encoding in the pathname', () => {
+    // %zz is not a valid escape — decodeURIComponent would throw URIError,
+    // which must not escape into the launch-argv handler and drop the batch.
+    expect(() => curtisUrlFilePath('curtis://file//mnt/a%2F%zz.curt')).not.toThrow()
+    expect(curtisUrlFilePath('curtis://file//mnt/a%2F%zz.curt')).toBeNull()
+  })
 })

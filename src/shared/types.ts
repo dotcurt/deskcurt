@@ -81,8 +81,9 @@ export interface DeskcurtApi {
   setDefaultMode(mode: Mode): Promise<void>
   /**
    * Main-side library mutation push (deep-link import, Task 18). Fires once
-   * per importExternal with the first converted relPath (may be undefined).
-   * Returns an unsubscribe function.
+   * per importExternal with the full ImportResult[] — failure-only batches
+   * carry no converted entry, so the renderer can banner them. Returns an
+   * unsubscribe function.
    */
-  onLibraryChanged(cb: (relPath?: string) => void): () => void
+  onLibraryChanged(cb: (results: ImportResult[]) => void): () => void
 }

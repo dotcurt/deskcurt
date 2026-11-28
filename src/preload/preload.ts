@@ -43,8 +43,8 @@ const api: DeskcurtApi = {
   getSettings: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
   setDefaultMode: (mode: Mode) => ipcRenderer.invoke('settings:setMode', mode),
   // Push channel for main-side imports (deep link / file association).
-  onLibraryChanged: (cb: (relPath?: string) => void): (() => void) => {
-    const listener = (_e: Electron.IpcRendererEvent, relPath?: string): void => cb(relPath)
+  onLibraryChanged: (cb: (results: ImportResult[]) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, results: ImportResult[]): void => cb(results)
     ipcRenderer.on('library:changed', listener)
     return () => { ipcRenderer.removeListener('library:changed', listener) }
   }

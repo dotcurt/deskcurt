@@ -35,21 +35,23 @@ let ctx: IpcCtx | null = null
 const importFlight = createFlightGate()
 
 /**
- * Broadcast a library mutation to every live renderer. `relPath` (first
- * converted target of a deep-link import) lets the renderer re-select the
- * conversation after refreshing. Sending to a destroyed window throws —
- * guard before send.
+ * Broadcast a library mutation to every live renderer. The payload carries
+ * the full ImportResult[] of the deep-link import: failure-only batches have
+ * no converted entry, so the renderer can surface them in its import banner
+ * instead of the double-click appearing to do nothing. Sending to a
+ * destroyed window throws — guard before send.
  */
-export function broadcastLibraryChanged(relPath?: string): void {
+export function broadcastLibraryChanged(results: ImportResult[]): void {
   for (const win of BrowserWindow.getAllWindows()) {
-    if (!win.isDestroyed()) win.webContents.send('library:changed', relPath)
+    if (!win.isDestroyed()) win.webContents.send('library:changed', results)
   }
 }
 
 /**
  * Deep-link import entry (Task 18): ingest absolute paths through the same
  * single-flight + ingestPath pipeline as import:paths, then broadcast
- * library:changed with the first converted relPath. Rejections propagate to
+ * library:changed with the FULL results (converted AND failed/unsupported —
+ * the renderer routes failures into its banner). Rejections propagate to
  * the caller (main.ts logs them); nothing here silently swallows.
  */
 export async function importExternal(paths: string[]): Promise<ImportResult[]> {
@@ -64,8 +66,7 @@ export async function importExternal(paths: string[]): Promise<ImportResult[]> {
     },
     () => paths.map(() => ({ state: 'unsupported' as const, reason: BUSY_REASON }))
   )
-  const firstConverted = results.find(r => r.state === 'converted')
-  broadcastLibraryChanged(firstConverted?.relPath)
+  broadcastLibraryChanged(results)
   return results
 }
 
