@@ -77,6 +77,20 @@ if (!gotLock) {
     // URL. Scan the whole argv — extractCurtTargets ignores exe paths + flags.
     void importLaunchTargets([...pendingOpenFiles, ...process.argv])
     pendingOpenFiles.length = 0
+
+    // Auto-update silent check, packaged installs only. Feed = GitHub
+    // Releases latest.yml (see build.publish in package.json). v0 keeps this
+    // prompt-free: checkForUpdatesAndNotify shows a native balloon only when
+    // an update is DOWNLOADED and ready; everything else is console.warn.
+    // Full in-app update UX is deferred polish (docs/POLISH-LEDGER.md).
+    if (app.isPackaged) {
+      void import('electron-updater')
+        .then(({ autoUpdater }) => {
+          void autoUpdater.checkForUpdatesAndNotify()
+          autoUpdater.on('error', e => console.warn('updater:', e.message))
+        })
+        .catch(e => console.warn('updater:', e instanceof Error ? e.message : String(e)))
+    }
   })
 }
 
