@@ -24,6 +24,7 @@
     ],
     "win": {
       "target": "nsis",
+      "artifactName": "deskcurt-${version}.${ext}",
       "fileAssociations": [
         {
           "ext": "curt",

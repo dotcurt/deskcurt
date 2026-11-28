@@ -1,7 +1,7 @@
 # deskcurt v0 — Ship Gate (manual smoke, Jordan)
 
 Run top to bottom against the freshly built installer
-(`dist/deskcurt Setup 0.1.0.exe`, built from `fa0cc42`). Every step has an
+(`dist/deskcurt Setup 0.1.0.exe`, built from `6c8544c`). Every step has an
 expected outcome. If a step fails, write one line on the `FAIL:` line under it
 and keep going — the ledger of failures at the bottom is the ship decision.
 
@@ -190,6 +190,23 @@ verification (headless agent runs cannot share your interactive clipboard).
       was removed in Electron 45).
 - [ ] Non-win32 behavior is unit-pinned (`tests/unit/fileClipboard.test.ts`);
       no manual step on mac/linux (not shipped in v0).
+
+FAIL:
+
+---
+
+## 14. Update-feed integrity
+
+- [ ] `latest.yml` `path` field matches an uploaded release asset name
+      EXACTLY (else the update feed 404s on the first real update). The
+      build makes this a no-op — artifact names are dash-native
+      (`deskcurt-${version}.${ext}`, pinned by
+      `tests/unit/updaterPolicy.test.ts`) — but verify on the live release:
+      download `latest.yml` from the GitHub release, read its `path`, and
+      confirm a release asset with that exact filename exists.
+      Expected: `deskcurt-0.1.0.exe` in the yml, `deskcurt-0.1.0.exe` in the
+      assets. The old dot-named `deskcurt Setup 0.1.0.exe` assets must NOT
+      be present (they diverge from the feed).
 
 FAIL:
 

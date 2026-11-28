@@ -78,15 +78,22 @@ if (!gotLock) {
     void importLaunchTargets([...pendingOpenFiles, ...process.argv])
     pendingOpenFiles.length = 0
 
-    // Auto-update silent check, packaged installs only. Feed = GitHub
-    // Releases latest.yml (see build.publish in package.json). v0 keeps this
-    // prompt-free: checkForUpdatesAndNotify shows a native balloon only when
-    // an update is DOWNLOADED and ready; everything else is console.warn.
-    // Full in-app update UX is deferred polish (docs/POLISH-LEDGER.md).
+    // Auto-update silent CHECK, packaged installs only. Feed = GitHub
+    // Releases latest.yml (see build.publish + artifactName in package.json).
+    // Check-only by ruling: autoDownload/autoInstallOnAppQuit defaults would
+    // silently install (still-unsigned) exes at app quit — flip to
+    // download+install only after code signing exists. electron-updater
+    // RETHROWS after emitting 'error', so both the check call and the module
+    // import are caught: an offline boot must never surface an unhandled
+    // rejection as a main-process error dialog. Full in-app update UX is
+    // deferred polish (docs/POLISH-LEDGER.md).
     if (app.isPackaged) {
       void import('electron-updater')
         .then(({ autoUpdater }) => {
-          void autoUpdater.checkForUpdatesAndNotify()
+          autoUpdater.autoDownload = false
+          autoUpdater
+            .checkForUpdatesAndNotify()
+            .catch(e => console.warn('updater:', e instanceof Error ? e.message : String(e)))
           autoUpdater.on('error', e => console.warn('updater:', e.message))
         })
         .catch(e => console.warn('updater:', e instanceof Error ? e.message : String(e)))
