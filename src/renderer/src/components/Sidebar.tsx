@@ -12,6 +12,7 @@ interface SidebarProps {
   onSelectSource(source: Source): void
   onSelectAll(): void
   onSelectStarred(): void
+  onOpenSettings(): void
 }
 
 function Item(props: {
@@ -62,6 +63,14 @@ export function Sidebar(props: SidebarProps): JSX.Element {
           />
         ))}
       </div>
+      <button
+        type="button"
+        className="sidebar-gear"
+        aria-label="Open settings"
+        onClick={props.onOpenSettings}
+      >
+        ⚙ SETTINGS
+      </button>
     </nav>
   )
 }

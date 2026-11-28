@@ -11,9 +11,11 @@ interface ToolbarProps {
   readMode: Mode
   onReadModeChange(mode: Mode): void
   onImport(): void
+  /** Read-only library (writable:false) — IMPORT disabled. */
+  importDisabled?: boolean
 }
 
-function Seg(props: {
+export function Seg(props: {
   ariaLabel: string
   options: Array<{ value: string; label: string }>
   value: string
@@ -66,7 +68,13 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         value={props.readMode}
         onChange={v => props.onReadModeChange(v as Mode)}
       />
-      <button type="button" className="btn-primary" onClick={props.onImport}>
+      <button
+        type="button"
+        className="btn-primary"
+        disabled={props.importDisabled === true}
+        title={props.importDisabled === true ? 'library is read-only — imports disabled' : undefined}
+        onClick={props.onImport}
+      >
         IMPORT
       </button>
     </div>

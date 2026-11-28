@@ -10,6 +10,7 @@ import { ReadingPane } from './components/ReadingPane'
 import type { PaneBody } from './components/ReadingPane'
 import { ImportResults } from './components/ImportResults'
 import { NeedsHelp } from './components/NeedsHelp'
+import { Settings } from './components/Settings'
 import type { SortDir, SortKey } from './components/RowList'
 
 const CONVERTED_AUTO_DISMISS_MS = 4000
@@ -36,6 +37,12 @@ export default function App(): JSX.Element {
   const [paneBody, setPaneBody] = useState<PaneBody>({ kind: 'loading' })
   const [copyNote, setCopyNote] = useState<string | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)
+  // Settings screen surface (replaces the library view while open).
+  const [screen, setScreen] = useState<'library' | 'settings'>('library')
+  const [library, setLibrary] = useState('')
+  // Degraded read-only mode: settings:get writable=false disables imports.
+  // Strict ===false so a missing field (older main) degrades to writable.
+  const [readOnly, setReadOnly] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dismissTimer = useRef<number | undefined>(undefined)
@@ -57,6 +64,8 @@ export default function App(): JSX.Element {
         const settings = await window.deskcurt.getSettings()
         if (cancelled) return
         setReadMode(settings.defaultMode)
+        setLibrary(settings.library)
+        setReadOnly(settings.writable === false)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -132,13 +141,35 @@ export default function App(): JSX.Element {
 
   const importFiles = useCallback(
     (files: FileList | null): void => {
+      // Read-only library: the drop door and the file-input door both close.
+      if (readOnly) return
       const list = Array.from(files ?? [])
       if (list.length === 0) return
       const paths = list.map(f => window.deskcurt.pathForFile(f))
       void runImport(paths).catch(() => {}) // runImport already turns rejections into failed results
     },
-    [runImport]
+    [runImport, readOnly]
   )
+
+  /**
+   * Library switch (Settings screen): chooseLibrary returns null on cancel.
+   * A picked library invalidates everything view-state — full refresh via
+   * getSettings + search({}), and selection/needs-help/banner from the old
+   * library are dropped.
+   */
+  const changeLibrary = useCallback(async (): Promise<boolean> => {
+    const next = await window.deskcurt.chooseLibrary()
+    if (next === null) return false
+    const settings = await window.deskcurt.getSettings()
+    setLibrary(settings.library)
+    setReadOnly(settings.writable === false)
+    setReadMode(settings.defaultMode)
+    setSelectedId(null)
+    setNeedsHelp([])
+    setResults(null)
+    await refreshRows()
+    return true
+  }, [refreshRows])
 
   const dismissResults = useCallback((): void => {
     window.clearTimeout(dismissTimer.current)
@@ -294,6 +325,7 @@ export default function App(): JSX.Element {
             setStarredOnly(false)
           }}
           onSelectStarred={() => setStarredOnly(true)}
+          onOpenSettings={() => setScreen('settings')}
         />
 
         <NeedsHelp
@@ -302,43 +334,59 @@ export default function App(): JSX.Element {
           onClearAll={() => setNeedsHelp([])}
         />
       </aside>
-      <main className="app-main">
-        <Toolbar
-          query={query}
-          onQueryChange={handleQueryChange}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
+      {screen === 'settings' ? (
+        <Settings
+          library={library}
           readMode={readMode}
-          onReadModeChange={setReadMode}
-          onImport={() => fileInputRef.current?.click()}
+          onSetMode={setReadMode}
+          onClose={() => setScreen('library')}
+          onChangeLibrary={changeLibrary}
         />
-        <div className="main-body">
-          <Library
-            rows={visibleRows}
-            loading={loading}
-            searchActive={searchActive}
-            viewMode={viewMode}
-            sortKey={sortKey}
-            sortDir={sortDir}
-            onSort={handleSort}
-            selectedId={selectedId}
-            onSelect={setSelectedId}
-            onToggleStar={toggleStar}
-            onImport={() => fileInputRef.current?.click()}
-          />
-          {selectedRelPath !== null && selectedRow !== null && (
-            <ReadingPane
-              title={selectedRow.title}
-              body={paneBody}
-              copyNote={copyNote}
-              readMode={readMode}
-              onClose={closePane}
-              onReveal={revealSelected}
-              onCopy={copySelected}
-            />
+      ) : (
+        <main className="app-main">
+          {readOnly && (
+            <div className="readonly-banner" role="status">
+              library is read-only — imports disabled
+            </div>
           )}
-        </div>
-      </main>
+          <Toolbar
+            query={query}
+            onQueryChange={handleQueryChange}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            readMode={readMode}
+            onReadModeChange={setReadMode}
+            onImport={() => fileInputRef.current?.click()}
+            importDisabled={readOnly}
+          />
+          <div className="main-body">
+            <Library
+              rows={visibleRows}
+              loading={loading}
+              searchActive={searchActive}
+              viewMode={viewMode}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onSort={handleSort}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+              onToggleStar={toggleStar}
+              onImport={() => fileInputRef.current?.click()}
+            />
+            {selectedRelPath !== null && selectedRow !== null && (
+              <ReadingPane
+                title={selectedRow.title}
+                body={paneBody}
+                copyNote={copyNote}
+                readMode={readMode}
+                onClose={closePane}
+                onReveal={revealSelected}
+                onCopy={copySelected}
+              />
+            )}
+          </div>
+        </main>
+      )}
       {results !== null && results.length > 0 && (
         <ImportResults results={results} onDismiss={dismissResults} />
       )}
