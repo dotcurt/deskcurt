@@ -166,6 +166,40 @@ describe('search wiring', () => {
     // but the source counts still reflect the full library: 1 curt, 2 chatgpt
     expect(sidebarCount('curt')).toBe('1')
     expect(sidebarCount('chatgpt')).toBe('2')
+    // ...and the All view count stays pinned to the full total too
+    expect(sidebarCount('All')).toBe('3')
+  })
+})
+
+describe('grid card selection', () => {
+  it('Enter on a focused card selects it (keyboard access)', async () => {
+    await mount()
+    const card = screen.getByText('alpha').closest('.card') as HTMLElement
+    expect(card.getAttribute('role')).toBe('button')
+    expect(card.getAttribute('tabindex')).toBe('0')
+
+    fireEvent.keyDown(card, { key: 'Enter' })
+    await flush()
+    expect(document.querySelector('.reading-pane')).not.toBeNull()
+
+    // Space selects too
+    fireEvent.keyDown(card, { key: ' ' })
+    await flush()
+    expect(document.querySelector('.reading-pane')).not.toBeNull()
+  })
+
+  it('Enter on the focused star button stars the card without selecting it', async () => {
+    await mount()
+    const star = screen.getByRole('button', { name: 'Star alpha' })
+    star.focus()
+    // jsdom does not synthesize click from Enter on a focused button the way
+    // browsers do, so fire both: keyDown (propagation to the card is what we
+    // pin) then the browser-equivalent click (the actual toggle).
+    fireEvent.keyDown(star, { key: 'Enter' })
+    fireEvent.click(star)
+    await flush()
+    expect(setStarredMock).toHaveBeenCalledWith(1, true)
+    expect(document.querySelector('.reading-pane')).toBeNull()
   })
 })
 

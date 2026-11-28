@@ -16,33 +16,36 @@ export function GridCards(props: GridCardsProps): JSX.Element {
   return (
     <div className="grid">
       {props.rows.map(row => (
-        <button
+        <div
           key={row.id}
-          type="button"
+          role="button"
+          tabIndex={0}
           className={`card${props.selectedId === row.id ? ' selected' : ''}`}
           onClick={() => props.onSelect(row.id)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') props.onSelect(row.id)
+          }}
         >
           <span className="card-title">{row.title}</span>
           <span className="card-preview">{row.preview}</span>
           <span className="card-meta">
             <span className="card-source">{row.source}</span>
-            {/* span, not button: the card itself is a <button> and nesting
-                interactive elements inside it is invalid HTML */}
-            <span
-              role="button"
-              tabIndex={-1}
+            <button
+              type="button"
               className={`card-star${row.starred ? ' starred' : ''}`}
               aria-label={row.starred ? `Unstar ${row.title}` : `Star ${row.title}`}
               onClick={e => {
                 e.stopPropagation()
                 props.onToggleStar(row.id, !row.starred)
               }}
+              // keep Enter/Space on the star from also selecting the card
+              onKeyDown={e => e.stopPropagation()}
             >
               {row.starred ? '★' : '☆'}
-            </span>
+            </button>
             <span className="card-date">{shortDate(row.createdAt)}</span>
           </span>
-        </button>
+        </div>
       ))}
     </div>
   )

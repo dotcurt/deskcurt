@@ -281,7 +281,7 @@ export default function App(): JSX.Element {
       <aside className="app-side">
         <Sidebar
           sourceCounts={sourceCounts}
-          total={rows.length}
+          total={allRows.length}
           starredCount={starredCount}
           sourceFilter={sourceFilter}
           starredOnly={starredOnly}
