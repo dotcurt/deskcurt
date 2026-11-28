@@ -23,9 +23,21 @@ function tmpName(name: string): string {
 
 describe('readConversationFile (viewer:read handler helper)', () => {
   it('rejects an absolute relPath before touching the filesystem', () => {
+    // POSIX-absolute reads as absolute on EVERY platform (path.isAbsolute
+    // agrees), so the guard fires pre-fs identically here and on CI's
+    // ubuntu legs.
     expect(() => readConversationFile(LIB, '/etc/passwd', 'curt')).toThrow(/relPath must be relative/)
-    // win32: 'C:\\evil\\x.curt' is absolute, so 'must be relative' fires first
-    expect(() => readConversationFile(LIB, 'C:\\evil\\x.curt', 'curt')).toThrow(/relPath must be relative/)
+    expect(() => readConversationFile(LIB, '/abs/x.curt', 'curt')).toThrow(/relPath must be relative/)
+    if (process.platform === 'win32') {
+      // win32: 'C:\\evil\\x.curt' is absolute, so 'must be relative' fires first
+      expect(() => readConversationFile(LIB, 'C:\\evil\\x.curt', 'curt')).toThrow(/relPath must be relative/)
+    } else {
+      // POSIX: the same path is NOT absolute, so the drive-prefix guard
+      // rejects it instead — still pre-fs containment, different arm.
+      expect(() => readConversationFile(LIB, 'C:\\evil\\x.curt', 'curt')).toThrow(
+        /relPath must not contain a drive prefix/
+      )
+    }
   })
 
   it('rejects a ".." traversal relPath', () => {

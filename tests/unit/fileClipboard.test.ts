@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { assertFileClipboardSupported, copyFileToClipboard, win32ClipboardScript } from '../../src/main/fileClipboard'
 import type { SpawnFn } from '../../src/main/fileClipboard'
 
+const isWin = process.platform === 'win32'
+
 /** Fake child_process.spawn surface that reports a given exit event. */
 function fakeSpawn(code: number, ev: 'exit' | 'error'): SpawnFn {
   return () =>
@@ -35,11 +37,14 @@ describe('fileClipboard', () => {
     expect(s).not.toContain("o'clock")
   })
 
-  it('resolves when the clipboard helper exits 0', async () => {
+  // Spawn-path cases run only after the win32 platform guard passes, so they
+  // cannot pass on POSIX CI legs — gated like the chmod-555 skipIf in
+  // settings.test.ts; the guard test above covers non-win32 platforms.
+  it.skipIf(!isWin)('resolves when the clipboard helper exits 0', async () => {
     await expect(copyFileToClipboard('E:/a.curt', fakeSpawn(0, 'exit'))).resolves.toBeUndefined()
   })
 
-  it('rejects honestly on non-zero exit and spawn errors', async () => {
+  it.skipIf(!isWin)('rejects honestly on non-zero exit and spawn errors', async () => {
     await expect(copyFileToClipboard('E:/a.curt', fakeSpawn(1, 'exit'))).rejects.toThrow(/did not complete/)
     await expect(copyFileToClipboard('E:/a.curt', fakeSpawn(0, 'error'))).rejects.toThrow(/spawn boom/)
   })
