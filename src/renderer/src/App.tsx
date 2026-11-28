@@ -349,15 +349,12 @@ export default function App(): JSX.Element {
 
   const copySelected = useCallback((): void => {
     if (selectedRelPath === null) return
-    // Task 19 implements the real copy; until then surface the rejection as
-    // an inline note instead of swallowing it.
-    window.deskcurt.copyFileToClipboard(selectedRelPath).catch((e: unknown) => {
-      setCopyNote(
-        e instanceof Error
-          ? `${e.message.slice(0, 80)} — copy arrives later`
-          : 'copy arrives later'
-      )
-    })
+    // Success confirms in the pane; failure shows the honest reason (e.g.
+    // "works on Windows only in v0" on mac/linux builds).
+    window.deskcurt.copyFileToClipboard(selectedRelPath).then(
+      () => setCopyNote('copied — paste into any folder to save it'),
+      (e: unknown) => setCopyNote(e instanceof Error ? e.message.slice(0, 120) : 'copy failed')
+    )
   }, [selectedRelPath])
 
   const handleSort = useCallback(

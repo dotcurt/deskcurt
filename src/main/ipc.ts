@@ -8,6 +8,7 @@ import type { PipelineCtx } from './pipeline'
 import { ingestPaste } from './clipboard'
 import { sweepZip } from './zip'
 import { resolveInside } from './containment'
+import { copyFileToClipboard } from './fileClipboard'
 import { loadSettings, saveSettings, libraryWritable } from './settings'
 import type { WatchedSettings } from './settings'
 import { startWatcher, stopWatcher, restoreWatchers, closeAllWatchers, normalizeKey, watchRegistry } from './watch'
@@ -275,10 +276,10 @@ export function initIpc(): void {
     shell.showItemInFolder(resolveInside(served(), relPath))
   })
 
-  // Honest placeholder — cross-platform clipboard file copy needs per-OS
-  // plumbing; the M3-critical path never calls it. Implemented in Task 19.
-  ipcMain.handle('library:copyFile', () => {
-    throw new Error('copyFileToClipboard is not implemented until Task 19')
+  // Win32 file-clipboard: places the library file's path so Explorer paste
+  // writes the file. Non-win32 rejects honestly (see fileClipboard.ts).
+  ipcMain.handle('library:copyFile', (_e, relPath: string) => {
+    copyFileToClipboard(resolveInside(served(), relPath))
   })
 
   // ---- import ----
