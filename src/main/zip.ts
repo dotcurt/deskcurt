@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip'
 import { detectFormat } from './detect'
 import { parseCurt } from './converters/emit'
 import { convertChatgptConversation, isChatgptConversation } from './converters/chatgpt'
+import { convertVia } from './converters/suite'
 import { convertDetected, planAndWrite } from './pipeline'
 import type { ConvertibleFormat, PipelineCtx } from './pipeline'
 import type { CurtDoc } from './converters/types'
@@ -25,6 +26,7 @@ export class ZipAbort extends Error {}
  */
 export type ZipUnit =
   | { kind: 'chatgpt-entry'; entry: unknown }
+  | { kind: 'claudeai-entry'; entry: unknown }
   | { kind: 'convert'; fmt: ConvertibleFormat; absPath: string }
   | { kind: 'curt'; absPath: string }
   | { kind: 'skip'; reason: string }
@@ -136,19 +138,18 @@ export async function extractUnits(zipPath: string): Promise<ZipSweep> {
   const files = walkFiles(tempDir).sort()
   for (const f of files) {
     if (path.basename(f) === 'conversations.json') {
-      // ChatGPT export: one unit per array entry; a non-array body still gets
-      // one unit so the per-item failure discipline reports it.
+      // Exporter conversations: one unit per array entry; a non-array body
+      // still gets one unit so the per-item failure discipline reports it.
+      // Entries are classified per-item \u2014 a single conversations.json can
+      // mix chatgpt (`mapping` tree) and claude.ai (`chat_messages`) shapes.
       let parsed: unknown
       try {
         parsed = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''))
       } catch {
         parsed = null
       }
-      if (Array.isArray(parsed)) {
-        for (const entry of parsed) units.push({ kind: 'chatgpt-entry', entry })
-      } else {
-        units.push({ kind: 'chatgpt-entry', entry: parsed })
-      }
+      const bodies: unknown[] = Array.isArray(parsed) ? parsed : [parsed]
+      for (const entry of bodies) units.push(classifyEntry(entry))
       continue
     }
     const fmt = await detectFormat(f)
@@ -159,6 +160,24 @@ export async function extractUnits(zipPath: string): Promise<ZipSweep> {
     else units.push({ kind: 'convert', fmt, absPath: f })
   }
   return { tempDir, units }
+}
+
+/**
+ * claude.ai exports key conversations on `chat_messages` (sender/text
+ * blocks); chatgpt exports use a `mapping` tree. Anything else keeps the
+ * chatgpt-entry kind so convertUnit's guard reports it through the normal
+ * per-item failure path instead of silently vanishing.
+ */
+function classifyEntry(entry: unknown): ZipUnit {
+  if (isChatgptConversation(entry)) return { kind: 'chatgpt-entry', entry }
+  if (
+    typeof entry === 'object' &&
+    entry !== null &&
+    Array.isArray((entry as { chat_messages?: unknown }).chat_messages)
+  ) {
+    return { kind: 'claudeai-entry', entry }
+  }
+  return { kind: 'chatgpt-entry', entry }
 }
 
 /**
@@ -173,6 +192,11 @@ export function convertUnit(unit: ZipUnit): WorkerUnit {
       case 'chatgpt-entry':
         if (!isChatgptConversation(unit.entry)) throw new Error('chatgpt export entry is not a conversation object')
         return { type: 'doc', doc: convertChatgptConversation(unit.entry), source: 'chatgpt' }
+      case 'claudeai-entry':
+        // convertVia('claudeai') runs parseExport, which accepts a single
+        // conversation object — the exact shape a zip entry is. Broken
+        // entries throw and land in the per-item failure path.
+        return { type: 'doc', doc: convertVia('claudeai', JSON.stringify(unit.entry)), source: 'claudeai' }
       case 'convert': {
         const raw = fs.readFileSync(unit.absPath, 'utf8')
         const { doc, source } = convertDetected(unit.fmt, raw)

@@ -171,6 +171,55 @@ describe('sweepZip', () => {
     expect(fs.existsSync(path.join(lib, 'chatgpt', 'good-one.curt'))).toBe(true)
   })
 
+  // claude.ai exports use a different per-conversation shape: `chat_messages`
+  // with sender/text blocks instead of chatgpt's `mapping` tree. The sweep
+  // must convert those entries, not fail them.
+  const claudeEntry = (name: string): unknown => ({
+    uuid: `u-${name}`,
+    name,
+    created_at: '2026-01-01T00:00:00Z',
+    chat_messages: [
+      { sender: 'human', text: `hello from ${name}`, created_at: '2026-01-01T00:00:01Z' },
+      { sender: 'assistant', text: 'hi there', created_at: '2026-01-01T00:00:02Z' }
+    ]
+  })
+
+  it('converts claudeai-shaped entries of a conversations.json (2 entries)', async () => {
+    const zipPath = makeZip({
+      'conversations.json': JSON.stringify([claudeEntry('claude one'), claudeEntry('claude two')])
+    })
+    const { onProgress } = collect()
+    const results = await sweepZip(zipPath, ctx, onProgress)
+    expect(results).toHaveLength(2)
+    expect(results.every((r) => r.state === 'converted')).toBe(true)
+    expect(results.every((r) => r.source === 'claudeai')).toBe(true)
+    expect(ctx.db.count()).toBe(2)
+    expect(fs.existsSync(path.join(lib, 'claudeai', 'claude-one.curt'))).toBe(true)
+  })
+
+  it('converts a mixed conversations.json: chatgpt and claudeai entries side by side', async () => {
+    const zipPath = makeZip({
+      'conversations.json': JSON.stringify([gptEntry('gpt-mixed'), claudeEntry('claude mixed')])
+    })
+    const { onProgress } = collect()
+    const results = await sweepZip(zipPath, ctx, onProgress)
+    expect(results.map((r) => r.state)).toEqual(['converted', 'converted'])
+    expect(results.map((r) => r.source).sort()).toEqual(['chatgpt', 'claudeai'])
+    expect(ctx.db.count()).toBe(2)
+    expect(fs.existsSync(path.join(lib, 'chatgpt', 'gpt-mixed.curt'))).toBe(true)
+    expect(fs.existsSync(path.join(lib, 'claudeai', 'claude-mixed.curt'))).toBe(true)
+  })
+
+  it('single-object claudeai export body (non-array) converts too', async () => {
+    const zipPath = makeZip({
+      'conversations.json': JSON.stringify(claudeEntry('claude single'))
+    })
+    const { onProgress } = collect()
+    const results = await sweepZip(zipPath, ctx, onProgress)
+    expect(results.map((r) => r.state)).toEqual(['converted'])
+    expect(results[0].source).toBe('claudeai')
+  })
+
   it('aborts on a zip-slip entry and leaves no file outside the temp dir', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-zipbuild-'))
     tmpRoots.push(tmp)
