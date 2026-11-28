@@ -177,6 +177,24 @@ FAIL:
 
 ---
 
+## 13. File clipboard (win32, live-clipboard smoke)
+
+The main-side logic is unit-tested; this is the only live-clipboard
+verification (headless agent runs cannot share your interactive clipboard).
+
+- [ ] Open a conversation, click the COPY control in the reading pane.
+      Expected: inline note "copied — paste into any folder to save it".
+- [ ] In Explorer, open `%TEMP%`, press Ctrl+V.
+      Expected: the `.curt` file appears in the folder (real CF_HDROP file
+      drop, set via PowerShell SetFileDropList — Electron's writeBuffer API
+      was removed in Electron 45).
+- [ ] Non-win32 behavior is unit-pinned (`tests/unit/fileClipboard.test.ts`);
+      no manual step on mac/linux (not shipped in v0).
+
+FAIL:
+
+---
+
 ## Ship decision
 
 All steps green → ship v0.1.0.

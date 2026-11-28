@@ -60,6 +60,32 @@ roadmap — an inventory. Items are grouped by theme; none is scheduled.
   logs) that crosses midnight gets ambiguous dates in its log lines; only
   matters if logs become load-bearing.
 
+## From the final review pass (2026-11-27)
+
+- **Per-source micro-instructions in the Needs help tray.** Each failure
+  line just shows the reason; per-source hints (e.g. "claude.ai exports go
+  through the zip door") would make recovery self-serve.
+- **ViewMode persistence.** GRID/LIST and sort prefs reset on restart; only
+  default read mode persists today.
+- **Lite mode code-block styling.** LITE bodies render code fences as plain
+  mono paragraphs; no dedicated block styling.
+- **Tray/menu dropped from v0 architecture.** No system tray or app menu;
+  window close = quit.
+- **Association status is static text.** Settings About states the .curt /
+  curtis:// registration as installed; it does not read the registry, so an
+  uninstalled-but-running instance shows a stale claim.
+- **Cold-start deep-link failure banner loss (I4).** A .curt argv arriving
+  at process start imports before the renderer subscribes to
+  library:changed; failures at cold start never surface a banner.
+- **Watch-ingest flight-gate bypass.** Watch-folder ingests don't share the
+  import single-flight gate with import:paths/import:zip — a watch event
+  mid-sweep can interleave.
+- **`--radius-full` token definition.** Referenced as a radius value but
+  never defined in theme.css tokens.
+- **Ship-gate electron-builder CI smoke.** CI builds but never packages;
+  an electron-builder --win dry-run job would catch packaging regressions
+  (like the Task 18 icon/association wiring) before manual gates.
+
 ## Accepted v0 behaviors (documented, not bugs)
 
 - Smoke-launch creates `%APPDATA%\deskcurt` cache dirs before a library is

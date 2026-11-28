@@ -196,7 +196,10 @@ export function Settings(props: SettingsProps): JSX.Element {
 
         <section className="settings-section">
           <p className="settings-label">ABOUT</p>
-          <p className="settings-about">deskcurt 0.1.0 · .curt format — dotcurt.org</p>
+          <p className="settings-about">
+            deskcurt 0.1.0 · .curt files open with deskcurt (registered by the installer) ·
+            curtis:// links enabled — dotcurt.org
+          </p>
         </section>
       </div>
     </main>
