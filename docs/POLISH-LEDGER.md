@@ -1,0 +1,69 @@
+# deskcurt — Deferred Polish Ledger
+
+Everything deliberately deferred during the 19 tasks of deskcurt v0, so the
+next session starts from a written list instead of re-deriving it. Not a
+roadmap — an inventory. Items are grouped by theme; none is scheduled.
+
+## Renderer
+
+- **Unvirtualized render for very large conversations.** The reading pane and
+  card/row lists render all items. ~5k+ messages in one conversation will
+  chunk. Virtualize (or window) the body list if real libraries get that big.
+- **Reading-pane refresh double-fetch.** Task 16's `refreshRows` triggers a
+  redundant `library:list` alongside `library:search` on some transitions —
+  works, but two IPC round-trips where one would do.
+- **Hook extraction trigger.** `useLibrarySearch` / `useStarred` should be
+  extracted out of `App.tsx` when it next grows meaningfully (currently
+  ~430 lines and stable).
+- **Grid keyboard nav.** Cards need roving tabindex (arrow-key movement
+  across the grid); the reading pane needs a real focus trap + `inert`
+  background when open. Star keyboard access is done; traversal is not.
+- **`aria-sort` on list/grid headers.** Sortable headers don't announce
+  current sort state.
+- **PNG thumbnails for grid cards (v0.1).** Grid cards are text-only; small
+  first-message thumbnails would help scanning.
+- **PDF/text render for shares.** Shared/exported conversations have no
+  rendered output beyond the app; PDF or plain-text export is unimplemented.
+- **Single-flight UI disable for the zip and paste doors.** Imports are
+  single-flighted in the core, but the zip-drop and paste affordances stay
+  interactive during an import — double submits queue instead of being
+  visibly disabled.
+
+## Main process
+
+- **`main.ts` lifecycle module extraction at >150 lines.** Currently 84
+  lines; extract deep-link/argv/lifecycle wiring if it grows past ~150.
+- **Import cancel/timeout.** A big zip sweep cannot be cancelled and has no
+  watchdog timeout — a hung converter wedges the flight until process exit.
+- **Rebuild-in-worker when libraries grow.** `rebuildIndex` runs on the main
+  process thread; fine at v0 sizes, will freeze the window on large
+  libraries.
+- **Dedup heuristic v1.** Dedup keys on title, so a conversation that grows
+  (re-export with more messages, same title) is a false-negative — the new
+  export is skipped. Move to conversation-id keying when real ChatGPT/Claude
+  exports land in libraries. Related known gap: non-ASCII speaker prefixes
+  in the paste-import heuristic splitter can mis-split dialogue lines.
+- **Paste size cap.** Clipboard paste imports have no explicit size limit;
+  a multi-MB paste converts synchronously on the main thread.
+
+## Packaging / platform
+
+- **macOS `.icns` and Linux icons.** Only `build/icon.ico` exists; mac/linux
+  builds would ship with default icons.
+- **ChatGPT converter npm promotion.** The chatgpt converter lives in-repo
+  (vendored from curt-convert patterns); if it stabilizes, promote to its
+  own npm package alongside curt-claudeai/curt-wildchat.
+
+## Process
+
+- **Midnight-straddling tool runs.** Any scripted run (watch ingest, rebuild
+  logs) that crosses midnight gets ambiguous dates in its log lines; only
+  matters if logs become load-bearing.
+
+## Accepted v0 behaviors (documented, not bugs)
+
+- Smoke-launch creates `%APPDATA%\deskcurt` cache dirs before a library is
+  picked; harmless, cleaned for the ship-gate.
+- Uninstall leaves `%APPDATA%\deskcurt` userData on disk (standard NSIS
+  per-user behavior).
+- No code signing — SmartScreen will warn on first install.
