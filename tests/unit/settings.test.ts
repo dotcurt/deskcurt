@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { mergeSettings } from '../../src/main/settings'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { mergeSettings, libraryWritable } from '../../src/main/settings'
 import { defaultLibrary } from '../../src/main/library'
 
 describe('mergeSettings', () => {
@@ -40,5 +43,34 @@ describe('mergeSettings', () => {
     expect(mergeSettings({ defaultMode: 'normal' }).defaultMode).toBe('normal')
     expect(mergeSettings({ defaultMode: 'LITE' }).defaultMode).toBe('normal')
     expect(mergeSettings({ defaultMode: true }).defaultMode).toBe('normal')
+  })
+})
+
+describe('libraryWritable', () => {
+  const isWin = process.platform === 'win32'
+
+  it('reports an existing writable dir as writable', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-writable-'))
+    try {
+      expect(libraryWritable(dir)).toBe(true)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reports a missing dir as not writable', () => {
+    expect(libraryWritable(path.join(os.tmpdir(), 'deskcurt-nope-xyz'))).toBe(false)
+  })
+
+  // POSIX only: win32 accessSync W_OK degenerates to an existence check.
+  it.skipIf(isWin)('reports a chmod 555 dir as not writable', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-readonly-'))
+    fs.chmodSync(dir, 0o555)
+    try {
+      expect(libraryWritable(dir)).toBe(false)
+    } finally {
+      fs.chmodSync(dir, 0o755)
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

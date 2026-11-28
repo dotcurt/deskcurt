@@ -1,14 +1,14 @@
 import { ipcMain, dialog, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
-import { openIndex } from './index'
+import { openIndex, rebuild } from './index'
 import type { IDatabase } from './index'
 import { ingestPath } from './pipeline'
 import type { PipelineCtx } from './pipeline'
 import { ingestPaste } from './clipboard'
 import { sweepZip } from './zip'
 import { resolveInside } from './containment'
-import { loadSettings, saveSettings } from './settings'
+import { loadSettings, saveSettings, libraryWritable } from './settings'
 import type { WatchedSettings } from './settings'
 import { startWatcher, stopWatcher, restoreWatchers, closeAllWatchers, normalizeKey, watchRegistry } from './watch'
 import { defaultLibrary } from './library'
@@ -57,12 +57,21 @@ const BUSY_REASON = 'import already in progress'
  * throws (read-only dir, disconnected share), the old db handle stays open,
  * settings.json is untouched, and the app keeps working on the old library.
  * Only on success do we close the old db, persist, and hand back the new one.
+ *
+ * Watchers restart against the new library too (Task 11 review pin): they
+ * capture {library, db} at creation, so leaving them would keep ingesting
+ * into the OLD library until restart. closeAllWatchers clears the registry
+ * synchronously before its async closes settle, so restoreWatchers below
+ * registers clean watchers bound to the new ctx. On a failed open neither
+ * runs — the old watchers stay valid.
  */
 export function switchLibrary(settings: WatchedSettings, db: IDatabase, next: string): IDatabase {
   const nextDb = openIndex(next)
   db.close()
   settings.library = next
   saveSettings(settings)
+  void closeAllWatchers()
+  restoreWatchers({ library: next, db: nextDb }, settings.watched)
   return nextDb
 }
 
@@ -194,9 +203,10 @@ export function initIpc(): void {
     db().setStarred(row.relPath, starred === true)
   })
 
-  // Task 17 swaps this for a real full reindex; wired now so the renderer
-  // surface is complete.
-  ipcMain.handle('library:rebuild', () => 0)
+  // Full reindex against the CURRENT library. Returns the count of
+  // reindexed conversations; corrupt files are skipped main-side with a
+  // console.warn (renderer shows just the count).
+  ipcMain.handle('library:rebuild', () => rebuild(s().library, db()))
 
   ipcMain.handle('library:openPath', (_e, relPath: string) => resolveInside(s().library, relPath))
 
@@ -278,7 +288,13 @@ export function initIpc(): void {
   ipcMain.handle('watch:remove', (_e, folder: unknown) => removeWatchFolder(s(), folder))
 
   // ---- settings ----
-  ipcMain.handle('settings:get', () => ({ library: s().library, defaultMode: s().defaultMode }))
+  // writable drives the renderer's read-only banner (degraded mode): a
+  // read-only library disables IMPORT and the drop door.
+  ipcMain.handle('settings:get', () => ({
+    library: s().library,
+    defaultMode: s().defaultMode,
+    writable: libraryWritable(s().library)
+  }))
 
   ipcMain.handle('settings:setMode', (_e, mode: Mode) => {
     const settings = s()

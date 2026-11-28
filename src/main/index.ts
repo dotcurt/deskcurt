@@ -1,6 +1,10 @@
 import Database from 'better-sqlite3'
 import fs from 'node:fs'
 import path from 'node:path'
+import { parseCurt } from './converters/emit'
+import { slugify } from './library'
+import { rowFor } from './pipeline'
+import type { Source } from '../shared/types'
 import type { IndexRow, SearchFilters } from '../shared/types'
 
 export interface IDatabase {
@@ -12,6 +16,10 @@ export interface IDatabase {
   getById(id: number): IndexRow | null
   setStarred(relPath: string, starred: boolean): void
   count(): number
+  /** Full-table delete; the conversations_ad trigger keeps FTS in sync. */
+  clearAll(): void
+  /** Run fn atomically (better-sqlite3 transaction). */
+  transaction<T>(fn: () => T): T
   close(): void
 }
 
@@ -91,6 +99,78 @@ export function openIndex(libraryOrMemory: string): IDatabase {
     },
     setStarred(relPath, starred) { db.prepare('UPDATE conversations SET starred = ? WHERE relPath = ?').run(starred ? 1 : 0, relPath) },
     count() { return db.prepare<[], { c: number }>('SELECT COUNT(*) c FROM conversations').get()!.c },
+    clearAll() { db.prepare('DELETE FROM conversations').run() },
+    transaction<T>(fn: () => T): T { return db.transaction(fn)() },
     close() { db.close() }
   }
+}
+
+/**
+ * Every source whose ingest lands conversations in a slug-named directory
+ * (sourceDir). 'unknown' is never written by ingest; a relPath whose first
+ * segment is not on this list (hand-dropped file in the library root) reads
+ * back as 'curt'.
+ */
+const SOURCE_DIRS: readonly Source[] = ['curt', 'chatgpt', 'claude-code', 'claudeai', 'wildchat', 'openwebui', 'pasted']
+
+function sourceForRelPath(relPath: string): Source {
+  const dir = relPath.split('/')[0]
+  return SOURCE_DIRS.includes(dir as Source) ? (dir as Source) : 'curt'
+}
+
+/** One-shot recursive walk for *.curt at any depth, skipping .deskcurt
+ * sidecar dirs. Sync (better-sqlite3 is sync) and plain-fs — no watcher, no
+ * glob dep. Sorted so the walk is deterministic. A missing root yields []. */
+function listCurtFilesSync(root: string): string[] {
+  const out: string[] = []
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[]
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      const abs = path.join(dir, e.name)
+      if (e.isDirectory()) {
+        if (e.name === '.deskcurt') continue
+        walk(abs)
+      } else if (e.name.toLowerCase().endsWith('.curt')) {
+        out.push(path.relative(root, abs).split(path.sep).join('/'))
+      }
+    }
+  }
+  walk(root)
+  return out.sort()
+}
+
+/**
+ * Full reindex: walk the library for .curt files, clear the table (DELETE
+ * fires conversations_ad, so FTS never goes stale), and re-parse + re-upsert
+ * every file inside one transaction. Starred flags and stored slugs survive
+ * (captured before the delete). Corrupt files are skipped with a warning —
+ * a rebuild must never lose the whole index over one bad file. Returns the
+ * count of successfully reindexed conversations.
+ */
+export function rebuild(library: string, db: IDatabase): number {
+  return db.transaction(() => {
+    const prior = new Map(db.search({}).map((r) => [r.relPath, r]))
+    db.clearAll()
+    const files = listCurtFilesSync(library)
+    let count = 0
+    for (const relPath of files) {
+      const dest = path.join(library, relPath)
+      const parsed = parseCurt(fs.readFileSync(dest))
+      if (!parsed) {
+        console.warn(`rebuild: skipped ${relPath} — invalid .curt file`)
+        continue
+      }
+      const old = prior.get(relPath)
+      const slug = old ? old.slug : slugify(parsed.title)
+      const row = rowFor(dest, library, parsed, sourceForRelPath(relPath), slug)
+      db.upsert({ ...row, starred: old ? old.starred : false })
+      count += 1
+    }
+    return count
+  })
 }

@@ -26,6 +26,22 @@ export function mergeSettings(blob: unknown): WatchedSettings {
 
 const file = (): string => path.join(app.getPath('userData'), 'settings.json')
 
+/**
+ * Degraded read-only probe for the library dir (Task 17): fs.accessSync W_OK
+ * in a try/catch. Pure fs — no electron — so it is unit-testable headless.
+ * On Windows accessSync W_OK degenerates to an existence check (ACLs are not
+ * POSIX bits); that is acceptable — the banner is a convenience signal, and
+ * real write failures still surface through IPC rejections.
+ */
+export function libraryWritable(library: string): boolean {
+  try {
+    fs.accessSync(library, fs.constants.W_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function loadSettings(): WatchedSettings {
   try {
     return mergeSettings(JSON.parse(fs.readFileSync(file(), 'utf8')))

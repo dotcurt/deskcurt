@@ -47,7 +47,12 @@ export interface ViewerConversation {
   messages: ViewerMessage[]
 }
 
-export interface Settings { library: string; defaultMode: Mode }
+export interface Settings {
+  library: string
+  defaultMode: Mode
+  /** false = library dir failed the W_OK probe → read-only degraded mode */
+  writable: boolean
+}
 
 export interface DeskcurtApi {
   // library

@@ -12,17 +12,37 @@ const openIndex = vi.fn((lib: string) => {
 const saveSettings = vi.fn((s: WatchedSettings) => { calls.push('save') })
 
 vi.mock('../../src/main/index', () => ({
-  openIndex: (lib: string) => openIndex(lib)
+  openIndex: (lib: string) => openIndex(lib),
+  rebuild: () => 0
 }))
 vi.mock('../../src/main/settings', () => ({
-  saveSettings: (s: WatchedSettings) => saveSettings(s)
+  saveSettings: (s: WatchedSettings) => saveSettings(s),
+  libraryWritable: () => true
+}))
+// switchLibrary restarts watchers after a successful swap (Task 11 pin).
+// Stub the whole watch module — ipc.ts imports every one of these names.
+const closeAllWatchers = vi.fn(async () => {})
+const restoreWatchers = vi.fn((_ctx: unknown, _watched: readonly string[]) => {})
+vi.mock('../../src/main/watch', () => ({
+  startWatcher: () => {},
+  stopWatcher: async () => {},
+  restoreWatchers: (ctx: unknown, watched: readonly string[]) => restoreWatchers(ctx, watched),
+  closeAllWatchers: () => closeAllWatchers(),
+  normalizeKey: (p: string) => p,
+  watchRegistry: new Map()
 }))
 
 import { switchLibrary, openDbFor } from '../../src/main/ipc'
 
 const settings = (): WatchedSettings => ({ library: 'E:/lib', defaultMode: 'normal', watched: [] })
 
-beforeEach(() => { calls.length = 0; openIndex.mockClear(); saveSettings.mockClear() })
+beforeEach(() => {
+  calls.length = 0
+  openIndex.mockClear()
+  saveSettings.mockClear()
+  closeAllWatchers.mockClear()
+  restoreWatchers.mockClear()
+})
 
 describe('switchLibrary', () => {
   it('opens the new db first, then closes the old, persists, and hands back the new db', () => {
@@ -50,6 +70,23 @@ describe('switchLibrary', () => {
     expect(calls).toEqual(['open:E:/dead'])
     expect(s.library).toBe('E:/lib')
     expect(saveSettings).not.toHaveBeenCalled()
+    // Task 11 pin: a failed switch leaves the old watchers untouched —
+    // they are still correctly bound to the still-open old library.
+    expect(closeAllWatchers).not.toHaveBeenCalled()
+    expect(restoreWatchers).not.toHaveBeenCalled()
+  })
+
+  it('restarts watchers against the new {library, db} after a successful switch', () => {
+    const s = settings()
+    s.watched = ['E:/watched']
+    const oldDb = openIndex('E:/lib') as unknown as { closed: boolean }
+    calls.length = 0
+    const nextDb = switchLibrary(s, oldDb as never, 'E:/next')
+    expect(closeAllWatchers).toHaveBeenCalledTimes(1)
+    // restore is bound to the NEW library and the NEW db handle, reviving
+    // exactly the persisted watch list
+    expect(restoreWatchers).toHaveBeenCalledTimes(1)
+    expect(restoreWatchers).toHaveBeenCalledWith({ library: 'E:/next', db: nextDb }, ['E:/watched'])
   })
 })
 

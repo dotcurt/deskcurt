@@ -46,11 +46,10 @@ const inside = (child: string, parent: string): boolean => {
 }
 
 /**
- * Known limitation (pinned to plan Task 17): a watcher captures
- * {library, db} at creation and switchLibrary does NOT restart watchers, so a
- * mid-session library switch leaves watch ingestion targeting the OLD library
- * until the app restarts. Real fix when the full-reindex task lands:
- * closeAllWatchers() + restoreWatchers() against the new library.
+ * Watchers capture {library, db} at creation — they are bound to ONE library.
+ * switchLibrary restarts them (closeAllWatchers + restoreWatchers with the
+ * new ctx, Task 17), so a mid-session library switch retargets ingestion.
+ * Anyone adding a second library-swap path must do the same.
  */
 export function startWatcher(dir: string, ctx: PipelineCtx): Watcher {
   const resolved = path.resolve(dir)

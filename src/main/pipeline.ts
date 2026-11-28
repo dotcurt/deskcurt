@@ -68,7 +68,12 @@ function preview(doc: CurtDoc): string {
   return text.slice(0, 120)
 }
 
-function rowFor(dest: string, library: string, doc: CurtDoc, source: Source, slug: string): Omit<IndexRow, 'id'> {
+/**
+ * Index row shape for one written .curt. Shared by planAndWrite (normal
+ * ingest) and rebuild (Task 17 full reindex) so both paths build identical
+ * rows — single definition, no drift.
+ */
+export function rowFor(dest: string, library: string, doc: CurtDoc, source: Source, slug: string): Omit<IndexRow, 'id'> {
   const relPath = path.relative(library, dest).split(path.sep).join('/')
   return {
     relPath,
