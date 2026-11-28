@@ -273,6 +273,7 @@ export default function App(): JSX.Element {
               title={selectedRow.title}
               body={paneBody}
               copyNote={copyNote}
+              readMode={readMode}
               onClose={closePane}
               onReveal={revealSelected}
               onCopy={copySelected}

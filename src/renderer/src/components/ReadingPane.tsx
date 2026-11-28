@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import type { JSX } from 'react'
-import type { ViewerConversation } from '../../../shared/types'
+import type { Mode, ViewerConversation } from '../../../shared/types'
+import { NormalBody } from './NormalBody'
 
 export type PaneBody =
   | { kind: 'loading' }
@@ -12,6 +14,8 @@ interface ReadingPaneProps {
   body: PaneBody
   /** Inline note shown after a copy attempt (Task 19 not implemented yet). */
   copyNote: string | null
+  /** Which reader the pane body renders (Task 15 adds the lite body). */
+  readMode: Mode
   onClose(): void
   onReveal(): void
   onCopy(): void
@@ -19,9 +23,13 @@ interface ReadingPaneProps {
 
 export function ReadingPane(props: ReadingPaneProps): JSX.Element {
   const conv = props.body.kind === 'data' ? props.body.conversation : null
+  const [full, setFull] = useState(false)
   return (
-    <section className="reading-pane" aria-label="Reading pane">
-      <div className="reading-head">
+    <section
+      className={`reading-pane${full ? ' reading-pane-full' : ''}`}
+      aria-label="Reading pane"
+    >
+      <div className="reading-head" onDoubleClick={() => setFull(f => !f)}>
         <span className="reading-title">{props.title}</span>
         <button type="button" className="reading-close" aria-label="Close reading pane" onClick={props.onClose}>
           ✕
@@ -41,12 +49,10 @@ export function ReadingPane(props: ReadingPaneProps): JSX.Element {
       {conv !== null && (
         <>
           <div className="reading-messages">
-            {conv.messages.map((m, i) => (
-              <div key={i} className={`reading-msg${m.role === 'user' ? ' reading-msg-user' : ''}`}>
-                <div className="reading-msg-role">{m.role.toUpperCase()}</div>
-                <div className="reading-msg-content">{m.content}</div>
-              </div>
-            ))}
+            {/* Switch point on props.readMode: 'normal' renders the indexed
+                transcript. Task 15 adds the lite body at this branch; until
+                then every mode reads normal. */}
+            <NormalBody conversation={conv} />
           </div>
           <div className="reading-foot">
             <button type="button" onClick={props.onReveal}>REVEAL</button>

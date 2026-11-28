@@ -533,6 +533,58 @@ button {
 
 .reading-note {
   margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 11px;
 }
+
+/* Full-window reading overlay — toggled by double-clicking the pane header. */
+
+.reading-pane-full {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  flex: none;
+  width: 100%;
+  border-left: none;
+}
+
+/* ---- curt normal reader (NormalBody) ---- */
+
+.normal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.normal-msg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.normal-msg-time {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.normal-role-user { color: var(--green); }
+.normal-role-assistant { color: var(--accent); }
+.normal-role-system { color: var(--muted); }
+
+.normal-msg-content {
+  color: var(--text);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.normal-msg-content-tool { color: var(--muted); }
