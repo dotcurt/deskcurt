@@ -41,7 +41,13 @@ const api: DeskcurtApi = {
   watchRemove: (path: string) => ipcRenderer.invoke('watch:remove', path),
   // settings
   getSettings: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
-  setDefaultMode: (mode: Mode) => ipcRenderer.invoke('settings:setMode', mode)
+  setDefaultMode: (mode: Mode) => ipcRenderer.invoke('settings:setMode', mode),
+  // Push channel for main-side imports (deep link / file association).
+  onLibraryChanged: (cb: (relPath?: string) => void): (() => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, relPath?: string): void => cb(relPath)
+    ipcRenderer.on('library:changed', listener)
+    return () => { ipcRenderer.removeListener('library:changed', listener) }
+  }
 }
 
 contextBridge.exposeInMainWorld('deskcurt', api)

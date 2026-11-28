@@ -1,6 +1,7 @@
 import { app, BrowserWindow } from 'electron'
 import path from 'node:path'
-import { initIpc, closeIpc } from './ipc'
+import { initIpc, closeIpc, importExternal } from './ipc'
+import { extractCurtTargets, curtisUrlFilePath } from './protocol'
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -16,9 +17,68 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
-  initIpc()
-  createWindow()
-})
+/**
+ * Task 18 deep links: argv entries (.curt file association) + curtis:// URLs
+ * resolve to absolute paths; URLs without an embedded path are skipped with a
+ * log (per spec, a bare curtis:// ping is a no-op).
+ */
+function launchTargets(argv: string[]): string[] {
+  const { curtPaths, curtisUrls } = extractCurtTargets(argv)
+  const fromUrls: string[] = []
+  for (const url of curtisUrls) {
+    const filePath = curtisUrlFilePath(url)
+    if (filePath) fromUrls.push(filePath)
+    else console.warn(`[deskcurt] curtis:// URL carries no file path, ignoring: ${url}`)
+  }
+  return [...curtPaths, ...fromUrls]
+}
+
+async function importLaunchTargets(argv: string[]): Promise<void> {
+  const targets = launchTargets(argv)
+  if (targets.length === 0) return
+  try {
+    await importExternal(targets)
+  } catch (e) {
+    console.warn('[deskcurt] deep-link import failed:', e)
+  }
+}
+
+// Single-instance: the first instance wins; late launches (double-clicked
+// .curt, curtis:// activation) forward their argv through 'second-instance'.
+// Must be requested before app.ready so a second boot exits immediately.
+const gotLock = app.requestSingleInstanceLock()
+
+// macOS open-file can fire BEFORE ready (Finder double-click on a cold app);
+// park those and drain them once IPC is initialized.
+const pendingOpenFiles: string[] = []
+
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_e, argv) => { void importLaunchTargets(argv) })
+
+  app.on('open-file', (e, filePath) => {
+    // macOS only: dock/recent-list/Finder activation with a document.
+    e.preventDefault()
+    if (app.isReady()) void importLaunchTargets([filePath])
+    else pendingOpenFiles.push(filePath)
+  })
+
+  app.whenReady().then(() => {
+    // Dev-mode setAsDefaultProtocolClient points the registry at electron.exe
+    // + dev args — noisy and wrong. Register only when packaged (or explicit
+    // opt-in for manual dev testing).
+    if (app.isPackaged || process.env.DESKCURT_REGISTER_PROTOCOL === '1') {
+      app.setAsDefaultProtocolClient('curtis')
+    }
+    initIpc()
+    createWindow()
+    // Cold-start double-click: the launching argv already carries the file /
+    // URL. Scan the whole argv — extractCurtTargets ignores exe paths + flags.
+    void importLaunchTargets([...pendingOpenFiles, ...process.argv])
+    pendingOpenFiles.length = 0
+  })
+}
+
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 app.on('will-quit', closeIpc)

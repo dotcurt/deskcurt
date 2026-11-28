@@ -1,4 +1,4 @@
-import { ipcMain, dialog, shell } from 'electron'
+import { ipcMain, dialog, shell, BrowserWindow } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { openIndex, rebuild } from './index'
@@ -13,7 +13,7 @@ import type { WatchedSettings } from './settings'
 import { startWatcher, stopWatcher, restoreWatchers, closeAllWatchers, normalizeKey, watchRegistry } from './watch'
 import { defaultLibrary } from './library'
 import { parseCurt } from './converters/emit'
-import type { IndexRow, Mode, SearchFilters, Source, ViewerConversation, WatchFolder } from '../shared/types'
+import type { ImportResult, IndexRow, Mode, SearchFilters, Source, ViewerConversation, WatchFolder } from '../shared/types'
 
 /**
  * `library` is the library the SERVED db actually targets. It diverges from
@@ -26,6 +26,48 @@ import type { IndexRow, Mode, SearchFilters, Source, ViewerConversation, WatchFo
 interface IpcCtx { settings: WatchedSettings; db: IDatabase; library: string }
 
 let ctx: IpcCtx | null = null
+
+/**
+ * Single-flight gate at module scope: shared by the import:paths handler and
+ * deep-link imports (file association / curtis:// / open-file, Task 18) so a
+ * double-click landing mid-renderer-import can never interleave.
+ */
+const importFlight = createFlightGate()
+
+/**
+ * Broadcast a library mutation to every live renderer. `relPath` (first
+ * converted target of a deep-link import) lets the renderer re-select the
+ * conversation after refreshing. Sending to a destroyed window throws —
+ * guard before send.
+ */
+export function broadcastLibraryChanged(relPath?: string): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('library:changed', relPath)
+  }
+}
+
+/**
+ * Deep-link import entry (Task 18): ingest absolute paths through the same
+ * single-flight + ingestPath pipeline as import:paths, then broadcast
+ * library:changed with the first converted relPath. Rejections propagate to
+ * the caller (main.ts logs them); nothing here silently swallows.
+ */
+export async function importExternal(paths: string[]): Promise<ImportResult[]> {
+  const c = assertCtx()
+  const results = await importFlight.run(
+    async () => {
+      const out = []
+      for (const absPath of paths) {
+        out.push(await ingestPath(String(absPath), { library: c.library, db: c.db }))
+      }
+      return out
+    },
+    () => paths.map(() => ({ state: 'unsupported' as const, reason: BUSY_REASON }))
+  )
+  const firstConverted = results.find(r => r.state === 'converted')
+  broadcastLibraryChanged(firstConverted?.relPath)
+  return results
+}
 
 function assertCtx(): IpcCtx {
   if (!ctx) throw new Error('IPC not initialized — initIpc() must run before handlers fire')
@@ -241,9 +283,7 @@ export function initIpc(): void {
   // ---- import ----
   // Single-flight: a second concurrent import invoke gets a per-item
   // 'import already in progress' result instead of interleaving with the
-  // run in progress.
-  const importFlight = createFlightGate()
-
+  // run in progress. The gate is module-scoped (shared with importExternal).
   ipcMain.handle('import:paths', async (_e, paths: string[]) => {
     const c = assertCtx()
     const list = Array.isArray(paths) ? paths : []

@@ -99,6 +99,22 @@ export default function App(): JSX.Element {
     }
   }, [debouncedQuery, sourceFilter, starredOnly, refreshNonce])
 
+  // Deep-link imports (double-clicked .curt, curtis:// activation) land in
+  // main, not in runImport. Main pushes library:changed after its ingest;
+  // refresh rows and re-select the imported conversation when one was given.
+  useEffect(() => {
+    const off = window.deskcurt.onLibraryChanged(relPath => {
+      void (async () => {
+        await refreshRows()
+        if (!relPath) return
+        const rows = await window.deskcurt.listRows()
+        const row = rows.find(r => r.relPath === relPath)
+        if (row) setSelectedId(row.id)
+      })()
+    })
+    return off
+  }, [refreshRows])
+
   const runImport = useCallback(
     async (paths: string[]): Promise<void> => {
       if (paths.length === 0) return

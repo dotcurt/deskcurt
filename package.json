@@ -4,6 +4,40 @@
   "description": "The desktop library for .curt conversations",
   "main": "out/main/main.js",
   "type": "commonjs",
+  "author": "dotcurt",
+  "build": {
+    "appId": "org.dotcurt.deskcurt",
+    "productName": "deskcurt",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "out/**/*"
+    ],
+    "protocols": [
+      {
+        "name": "curtis",
+        "schemes": [
+          "curtis"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "fileAssociations": [
+        {
+          "ext": "curt",
+          "name": "Curt conversation",
+          "description": "A .curt conversation file (dotcurt format)",
+          "icon": "build/icon.ico"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
