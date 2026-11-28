@@ -28,6 +28,9 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --space: 8px; /* base unit of the 8px spacing grid (4/8/12/16/24/32/48/64) */
+  /* Lite-bubble tokens (sanctioned brainstorm mockup palette, lite mode only). */
+  --bubble-ai: #06130A;
+  --bubble-ai-border: #003B10;
 }
 
 * { box-sizing: border-box; }
@@ -491,23 +494,6 @@ button {
   gap: 16px;
 }
 
-.reading-msg { font-size: 12px; }
-
-.reading-msg-role {
-  color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  margin-bottom: 4px;
-}
-
-.reading-msg-user .reading-msg-role { color: var(--green); }
-
-.reading-msg-content {
-  white-space: pre-wrap;
-  word-break: break-word;
-  user-select: text;
-}
-
 .reading-foot {
   flex: none;
   display: flex;
@@ -588,3 +574,56 @@ button {
 }
 
 .normal-msg-content-tool { color: var(--muted); }
+
+/* ---- curt lite reader (LiteBody) ---- */
+/* Rounded bubbles (12px) are sanctioned for lite mode ONLY — scoped to .lite-*. */
+
+.lite-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 13px; /* one step up from normal mode's 12px */
+  line-height: 1.6;
+}
+
+.lite-day {
+  align-self: center;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.lite-msg {
+  max-width: 80%;
+  border-radius: 12px;
+  padding: 8px 12px;
+}
+
+.lite-msg-user {
+  align-self: flex-end;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.lite-msg-assistant {
+  align-self: flex-start;
+  background: var(--bubble-ai);
+  border: 1px solid var(--bubble-ai-border);
+}
+
+.lite-msg-system {
+  align-self: flex-start;
+  border: 1px solid var(--border);
+}
+
+.lite-msg-content {
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.lite-toolrun {
+  align-self: center;
+  color: var(--muted);
+  font-size: 11px;
+}

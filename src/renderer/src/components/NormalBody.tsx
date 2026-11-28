@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { JSX } from 'react'
 import type { ViewerConversation, ViewerMessage } from '../../../shared/types'
 
@@ -23,8 +24,11 @@ interface NormalBodyProps {
   conversation: ViewerConversation
 }
 
-/** Curt normal reader: monochrome transcript, one indexed head line per message. */
-export function NormalBody({ conversation }: NormalBodyProps): JSX.Element {
+/**
+ * Curt normal reader: monochrome transcript, one indexed head line per message.
+ * memo'd: 5k-message conversations must not re-render on pane chrome changes.
+ */
+export const NormalBody = memo(function NormalBody({ conversation }: NormalBodyProps): JSX.Element {
   return (
     <div className="normal-body">
       {conversation.messages.map((m: ViewerMessage, i: number) => {
@@ -54,4 +58,4 @@ export function NormalBody({ conversation }: NormalBodyProps): JSX.Element {
       })}
     </div>
   )
-}
+})
