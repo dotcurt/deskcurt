@@ -148,9 +148,9 @@ function listCurtFilesSync(root: string): string[] {
  * Full reindex: walk the library for .curt files, clear the table (DELETE
  * fires conversations_ad, so FTS never goes stale), and re-parse + re-upsert
  * every file inside one transaction. Starred flags and stored slugs survive
- * (captured before the delete). Corrupt files are skipped with a warning —
- * a rebuild must never lose the whole index over one bad file. Returns the
- * count of successfully reindexed conversations.
+ * (captured before the delete). Corrupt or vanished files are skipped with a
+ * warning — a rebuild must never lose the whole index over one bad file.
+ * Returns the count of successfully reindexed conversations.
  */
 export function rebuild(library: string, db: IDatabase): number {
   return db.transaction(() => {
@@ -160,7 +160,13 @@ export function rebuild(library: string, db: IDatabase): number {
     let count = 0
     for (const relPath of files) {
       const dest = path.join(library, relPath)
-      const parsed = parseCurt(fs.readFileSync(dest))
+      let parsed: ReturnType<typeof parseCurt> = null
+      try {
+        parsed = parseCurt(fs.readFileSync(dest))
+      } catch {
+        // File vanished between the walk and the read (sync-client race) —
+        // skip it like a corrupt file instead of aborting the rebuild.
+      }
       if (!parsed) {
         console.warn(`rebuild: skipped ${relPath} — invalid .curt file`)
         continue

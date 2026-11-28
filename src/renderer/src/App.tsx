@@ -153,9 +153,11 @@ export default function App(): JSX.Element {
 
   /**
    * Library switch (Settings screen): chooseLibrary returns null on cancel.
-   * A picked library invalidates everything view-state — full refresh via
-   * getSettings + search({}), and selection/needs-help/banner from the old
-   * library are dropped.
+   * A picked library invalidates everything view-state — search filters too
+   * (a stale query/source would re-run against the new library and read as a
+   * misleading no-match), so query + filters reset while view prefs
+   * (sortKey/sortDir/viewMode) survive. Full refresh via getSettings +
+   * search({}); selection/needs-help/banner from the old library are dropped.
    */
   const changeLibrary = useCallback(async (): Promise<boolean> => {
     const next = await window.deskcurt.chooseLibrary()
@@ -164,6 +166,10 @@ export default function App(): JSX.Element {
     setLibrary(settings.library)
     setReadOnly(settings.writable === false)
     setReadMode(settings.defaultMode)
+    setQuery('')
+    setDebouncedQuery('')
+    setSourceFilter('all')
+    setStarredOnly(false)
     setSelectedId(null)
     setNeedsHelp([])
     setResults(null)

@@ -15,7 +15,15 @@ import { defaultLibrary } from './library'
 import { parseCurt } from './converters/emit'
 import type { IndexRow, Mode, SearchFilters, Source, ViewerConversation, WatchFolder } from '../shared/types'
 
-interface IpcCtx { settings: WatchedSettings; db: IDatabase }
+/**
+ * `library` is the library the SERVED db actually targets. It diverges from
+ * settings.library only during the startup fallback (configured dir dead →
+ * default served in-session, user's choice kept on disk): every fs-side
+ * handler (viewer read, reveal, imports, watchers, rebuild) must use the
+ * served library, while settings:get reports the CONFIGURED one so its W_OK
+ * probe fails and the renderer shows the read-only banner.
+ */
+interface IpcCtx { settings: WatchedSettings; db: IDatabase; library: string }
 
 let ctx: IpcCtx | null = null
 
@@ -53,41 +61,41 @@ export function createFlightGate(): {
 const BUSY_REASON = 'import already in progress'
 
 /**
- * Switch to a newly chosen library. The new db is opened FIRST: if openIndex
+ * Switch to a newly chosen library. Watchers are drained FIRST (awaited):
+ * they capture {library, db} at creation, and a pending 'add' event firing
+ * after db.close() would silently miss. With every watcher closed and its
+ * ingestion settled, the new db opens, the old closes, settings persist, and
+ * restoreWatchers re-registers against the new {library, db}. If openIndex
  * throws (read-only dir, disconnected share), the old db handle stays open,
- * settings.json is untouched, and the app keeps working on the old library.
- * Only on success do we close the old db, persist, and hand back the new one.
- *
- * Watchers restart against the new library too (Task 11 review pin): they
- * capture {library, db} at creation, so leaving them would keep ingesting
- * into the OLD library until restart. closeAllWatchers clears the registry
- * synchronously before its async closes settle, so restoreWatchers below
- * registers clean watchers bound to the new ctx. On a failed open neither
- * runs — the old watchers stay valid.
+ * settings.json is untouched, and the app keeps working on the old library —
+ * though without watchers until the next successful switch or restart.
  */
-export function switchLibrary(settings: WatchedSettings, db: IDatabase, next: string): IDatabase {
+export async function switchLibrary(settings: WatchedSettings, db: IDatabase, next: string): Promise<IDatabase> {
+  await closeAllWatchers()
   const nextDb = openIndex(next)
   db.close()
   settings.library = next
   saveSettings(settings)
-  void closeAllWatchers()
   restoreWatchers({ library: next, db: nextDb }, settings.watched)
   return nextDb
 }
 
 /**
  * Startup guard: a settings.json naming an unopenable library (moved/deleted
- * dir, disconnected share) must not crash-loop the app in whenReady. Fall
- * back to the default library and persist the reset so the next launch is
- * clean too.
+ * dir, disconnected share) must not crash-loop the app in whenReady. Serve
+ * the default library IN-SESSION without persisting the swap — the user's
+ * configured choice survives on disk (they fix perms / re-mount and it just
+ * works on next launch). Because settings.library still names the dead dir,
+ * settings:get's W_OK probe reports writable:false → the renderer shows the
+ * read-only banner instead of silently writing somewhere the user didn't ask
+ * for. Returns which library the served db actually targets so fs-side
+ * handlers stay coherent (IpcCtx.library).
  */
-export function openDbFor(settings: WatchedSettings): IDatabase {
+export function openDbFor(settings: WatchedSettings): { db: IDatabase; library: string } {
   try {
-    return openIndex(settings.library)
+    return { db: openIndex(settings.library), library: settings.library }
   } catch {
-    settings.library = defaultLibrary()
-    saveSettings(settings)
-    return openIndex(settings.library)
+    return { db: openIndex(defaultLibrary()), library: defaultLibrary() }
   }
 }
 
@@ -166,10 +174,12 @@ export function readConversationFile(library: string, relPath: string, source: S
 
 export function initIpc(): void {
   const settings = loadSettings()
-  ctx = { settings, db: openDbFor(settings) }
+  const opened = openDbFor(settings)
+  ctx = { settings, db: opened.db, library: opened.library }
   const s = () => assertCtx().settings
   const db = () => assertCtx().db
-  const pipelineCtx = (): PipelineCtx => ({ library: s().library, db: db() })
+  const served = () => assertCtx().library
+  const pipelineCtx = (): PipelineCtx => ({ library: served(), db: db() })
 
   // Watch folders persist across launches — revive their watchers. Entries
   // whose folder vanished stay in settings and report active:false.
@@ -182,7 +192,8 @@ export function initIpc(): void {
     })
     if (picked.canceled || picked.filePaths.length === 0) return null
     const next = picked.filePaths[0]
-    ctx = { settings: s(), db: switchLibrary(s(), db(), next) }
+    const nextDb = await switchLibrary(s(), db(), next)
+    ctx = { settings: s(), db: nextDb, library: next }
     return next
   })
 
@@ -203,21 +214,22 @@ export function initIpc(): void {
     db().setStarred(row.relPath, starred === true)
   })
 
-  // Full reindex against the CURRENT library. Returns the count of
-  // reindexed conversations; corrupt files are skipped main-side with a
+  // Full reindex against the SERVED library (equals settings.library except
+  // during the startup fallback). Returns the count of reindexed
+  // conversations; corrupt/vanished files are skipped main-side with a
   // console.warn (renderer shows just the count).
-  ipcMain.handle('library:rebuild', () => rebuild(s().library, db()))
+  ipcMain.handle('library:rebuild', () => rebuild(served(), db()))
 
-  ipcMain.handle('library:openPath', (_e, relPath: string) => resolveInside(s().library, relPath))
+  ipcMain.handle('library:openPath', (_e, relPath: string) => resolveInside(served(), relPath))
 
   // ---- viewer (reading pane) ----
   ipcMain.handle('viewer:read', (_e, relPath: string) => {
     const row = db().get(relPath)
-    return readConversationFile(s().library, relPath, row?.source ?? 'unknown')
+    return readConversationFile(served(), relPath, row?.source ?? 'unknown')
   })
 
   ipcMain.handle('library:reveal', (_e, relPath: string) => {
-    shell.showItemInFolder(resolveInside(s().library, relPath))
+    shell.showItemInFolder(resolveInside(served(), relPath))
   })
 
   // Honest placeholder — cross-platform clipboard file copy needs per-OS
@@ -239,7 +251,7 @@ export function initIpc(): void {
       async () => {
         const results = []
         for (const absPath of list) {
-          results.push(await ingestPath(String(absPath), { library: c.settings.library, db: c.db }))
+          results.push(await ingestPath(String(absPath), { library: c.library, db: c.db }))
         }
         return results
       },
@@ -254,7 +266,7 @@ export function initIpc(): void {
       return { state: 'failed' as const, reason: 'paste needs a title and text' }
     }
     const c = assertCtx()
-    return ingestPaste(title, text, { library: c.settings.library, db: c.db })
+    return ingestPaste(title, text, { library: c.library, db: c.db })
   })
 
   // Bulk zip sweep. Preload pins the progress contract: it registers a
@@ -269,7 +281,7 @@ export function initIpc(): void {
     const channel = `import:zip:progress:${seqId}`
     return importFlight.run(
       () =>
-        sweepZip(String(zipPath), { library: c.settings.library, db: c.db }, (done, total, r) => {
+        sweepZip(String(zipPath), { library: c.library, db: c.db }, (done, total, r) => {
           // A renderer reload destroys the sender mid-sweep; sending to it throws
           // and would wedge the invoke. Throwing here is the signal sweepZip uses
           // to abort cleanly and settle with the partial results.
@@ -288,8 +300,9 @@ export function initIpc(): void {
   ipcMain.handle('watch:remove', (_e, folder: unknown) => removeWatchFolder(s(), folder))
 
   // ---- settings ----
-  // writable drives the renderer's read-only banner (degraded mode): a
-  // read-only library disables IMPORT and the drop door.
+  // Reports the CONFIGURED library (s().library), never the startup
+  // fallback: a dead configured dir yields writable:false → the renderer's
+  // read-only banner, while fs-side handlers keep targeting the served lib.
   ipcMain.handle('settings:get', () => ({
     library: s().library,
     defaultMode: s().defaultMode,

@@ -105,4 +105,36 @@ describe('rebuild', () => {
     expect(rebuild(lib, db)).toBe(1)
     expect(db.search({ q: 'hidden' })).toEqual([])
   })
+
+  it('skips a file that vanishes between the walk and the read (ENOENT) instead of aborting', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      seed('curt', 'alpha.curt', 'Alpha')
+      seed('curt', 'beta.curt', 'Beta')
+
+      // Simulate the file disappearing after the walk saw it (sync-client
+      // race): any read of alpha.curt throws ENOENT.
+      const realRead = fs.readFileSync.bind(fs)
+      const spy = vi.spyOn(fs, 'readFileSync').mockImplementation((p: fs.PathOrFileDescriptor) => {
+        if (String(p).endsWith('alpha.curt')) {
+          const e = new Error(`ENOENT: no such file, open '${String(p)}'`) as NodeJS.ErrnoException
+          e.code = 'ENOENT'
+          throw e
+        }
+        return realRead(p)
+      })
+
+      try {
+        expect(rebuild(lib, db)).toBe(1) // beta only — no abort, no throw
+      } finally {
+        spy.mockRestore()
+      }
+      expect(db.count()).toBe(1)
+      expect(db.search({ q: 'beta' }).map((r) => r.slug)).toEqual(['beta'])
+      expect(db.search({ q: 'alpha' })).toEqual([])
+      expect(warn.mock.calls.some((c) => String(c[0]).includes('alpha.curt'))).toBe(true)
+    } finally {
+      warn.mockRestore()
+    }
+  })
 })

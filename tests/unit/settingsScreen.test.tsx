@@ -15,13 +15,22 @@ let setDefaultModeMock: Mock<(mode: Mode) => Promise<void>>
 let rebuildIndexMock: Mock<() => Promise<number>>
 let getSettingsMock: Mock<() => Promise<{ library: string; defaultMode: Mode; writable: boolean }>>
 let importPathsMock: Mock<(paths: string[]) => Promise<unknown[]>>
+let searchMock: Mock<(filters: unknown) => Promise<IndexRow[]>>
+
+// A tiny library so the sidebar's source items exist in App tests.
+const rows: IndexRow[] = [
+  {
+    id: 1, relPath: 'chatgpt/a.curt', source: 'chatgpt', title: 'alpha', slug: 'a',
+    createdAt: '2026-01-01T00:00:00Z', msgCount: 1, starred: false, preview: 'p'
+  }
+]
 
 const baseApi = (): DeskcurtApi =>
   ({
     chooseLibrary: async () => null,
     getLibrary: async () => 'E:/lib',
-    listRows: async () => [] as IndexRow[],
-    search: async () => [] as IndexRow[],
+    listRows: async () => rows,
+    search: (filters: unknown) => searchMock(filters),
     rebuildIndex: () => rebuildIndexMock(),
     openPath: async (p: string) => p,
     readConversation: async () => ({ title: 't', source: 'curt', createdAt: '', messages: [] }),
@@ -53,6 +62,7 @@ beforeEach(() => {
   rebuildIndexMock = vi.fn(async () => 0)
   getSettingsMock = vi.fn(async () => ({ library: 'E:/lib', defaultMode: 'normal' as const, writable: true }))
   importPathsMock = vi.fn(async () => [])
+  searchMock = vi.fn(async () => rows)
   vi.useFakeTimers()
 })
 
@@ -253,5 +263,49 @@ describe('App read-only mode', () => {
     await flush()
     expect(screen.queryByText('library is read-only — imports disabled')).toBeNull()
     expect((screen.getByRole('button', { name: 'IMPORT' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+/* ---- App library switch: stale filters must not survive ---- */
+
+// Sidebar items carry no unique role names — target them structurally.
+function sidebarItem(label: string): HTMLElement {
+  const el = Array.from(document.querySelectorAll('.sidebar-item')).find(
+    b => (b.querySelector('.sidebar-item-name')?.textContent ?? '') === label
+  )
+  if (!el) throw new Error(`sidebar item "${label}" not found`)
+  return el as HTMLElement
+}
+
+describe('App changeLibrary filter reset', () => {
+  it('clears query + source filter on switch (search re-runs unfiltered against the new library)', async () => {
+    getSettingsMock.mockResolvedValue({ library: 'E:/next', defaultMode: 'normal', writable: true })
+    installApi({ chooseLibrary: async () => 'E:/next' })
+    render(<App />)
+    await flush()
+
+    // set both a debounced query and a source filter
+    const input = screen.getByRole('textbox', { name: 'Search' }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'stale' } })
+    await flush(200) // debounce lands
+    fireEvent.click(sidebarItem('chatgpt'))
+    await flush()
+    expect(searchMock).toHaveBeenLastCalledWith({ q: 'stale', source: 'chatgpt' })
+    searchMock.mockClear()
+
+    // open Settings and switch the library
+    fireEvent.click(screen.getByRole('button', { name: 'Open settings' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'CHANGE' }))
+    await flush()
+
+    expect(getSettingsMock).toHaveBeenCalledTimes(2) // mount + post-switch refresh
+    // the first search after the switch is UNFILTERED — no stale q/source
+    expect(searchMock).toHaveBeenLastCalledWith({})
+    // back on the library view, the search box is visibly cleared too
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    await flush()
+    expect((screen.getByRole('textbox', { name: 'Search' }) as HTMLInputElement).value).toBe('')
+    expect(screen.queryByText('library is read-only — imports disabled')).toBeNull()
   })
 })

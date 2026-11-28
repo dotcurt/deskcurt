@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defaultLibrary } from '../../src/main/library'
 import type { WatchedSettings } from '../../src/main/settings'
+import type { IDatabase } from '../../src/main/index'
 
 // Controllable stand-ins for the two side-effecting deps of the switch logic.
 const calls: string[] = []
@@ -19,9 +20,9 @@ vi.mock('../../src/main/settings', () => ({
   saveSettings: (s: WatchedSettings) => saveSettings(s),
   libraryWritable: () => true
 }))
-// switchLibrary restarts watchers after a successful swap (Task 11 pin).
+// switchLibrary drains + restarts watchers around the db swap.
 // Stub the whole watch module — ipc.ts imports every one of these names.
-const closeAllWatchers = vi.fn(async () => {})
+const closeAllWatchers = vi.fn(async () => { calls.push('closeWatchers') })
 const restoreWatchers = vi.fn((_ctx: unknown, _watched: readonly string[]) => {})
 vi.mock('../../src/main/watch', () => ({
   startWatcher: () => {},
@@ -39,49 +40,52 @@ const settings = (): WatchedSettings => ({ library: 'E:/lib', defaultMode: 'norm
 beforeEach(() => {
   calls.length = 0
   openIndex.mockClear()
+  openIndex.mockImplementation((lib: string) => {
+    calls.push(`open:${lib}`)
+    if (lib === 'E:/dead') throw new Error('SQLITE_CANTOPEN')
+    return { lib, closed: false, close() { this.closed = true; calls.push(`close:${this.lib}`) } }
+  })
   saveSettings.mockClear()
   closeAllWatchers.mockClear()
   restoreWatchers.mockClear()
 })
 
 describe('switchLibrary', () => {
-  it('opens the new db first, then closes the old, persists, and hands back the new db', () => {
+  it('drains watchers, opens the new db, closes the old, persists, hands back the new db', async () => {
     const s = settings()
     const oldDb = openIndex('E:/lib') as unknown as { closed: boolean }
     calls.length = 0
-    const nextDb = switchLibrary(s, oldDb as never, 'E:/next') as unknown as { lib: string }
-    // ordering is the whole point: the new db must be open BEFORE the old closes
-    expect(calls[0]).toBe('open:E:/next')
-    expect(calls[1]).toBe('close:E:/lib')
-    expect(calls).toContain('save')
+    const nextDb = await switchLibrary(s, oldDb as never, 'E:/next') as unknown as { lib: string }
+    // ordering is the whole point: pending watcher adds drain against the
+    // still-open old db BEFORE it closes (no silent miss), then the new db
+    // opens before the old one closes
+    expect(calls).toEqual(['closeWatchers', 'open:E:/next', 'close:E:/lib', 'save'])
     expect(s.library).toBe('E:/next')
     expect(saveSettings).toHaveBeenCalledWith(s)
     expect(nextDb.lib).toBe('E:/next')
     expect(oldDb.closed).toBe(true)
   })
 
-  it('on openIndex failure: throws, old db stays open, settings untouched, nothing persisted', () => {
+  it('on openIndex failure: throws, old db stays open, settings untouched, nothing persisted', async () => {
     const s = settings()
     const oldDb = openIndex('E:/lib') as unknown as { closed: boolean }
     calls.length = 0
-    expect(() => switchLibrary(s, oldDb as never, 'E:/dead')).toThrow('SQLITE_CANTOPEN')
+    await expect(switchLibrary(s, oldDb as never, 'E:/dead')).rejects.toThrow('SQLITE_CANTOPEN')
     expect(oldDb.closed).toBe(false)
-    // only the failed open is recorded (old db was opened before the log reset) — no close, no save
-    expect(calls).toEqual(['open:E:/dead'])
+    // watchers were drained first (they target the switch in progress) but
+    // no close of the old db, no save, and no restore happened
+    expect(calls).toEqual(['closeWatchers', 'open:E:/dead'])
     expect(s.library).toBe('E:/lib')
     expect(saveSettings).not.toHaveBeenCalled()
-    // Task 11 pin: a failed switch leaves the old watchers untouched —
-    // they are still correctly bound to the still-open old library.
-    expect(closeAllWatchers).not.toHaveBeenCalled()
     expect(restoreWatchers).not.toHaveBeenCalled()
   })
 
-  it('restarts watchers against the new {library, db} after a successful switch', () => {
+  it('restarts watchers against the new {library, db} after a successful switch', async () => {
     const s = settings()
     s.watched = ['E:/watched']
     const oldDb = openIndex('E:/lib') as unknown as { closed: boolean }
     calls.length = 0
-    const nextDb = switchLibrary(s, oldDb as never, 'E:/next')
+    const nextDb = (await switchLibrary(s, oldDb as never, 'E:/next')) as unknown as IDatabase
     expect(closeAllWatchers).toHaveBeenCalledTimes(1)
     // restore is bound to the NEW library and the NEW db handle, reviving
     // exactly the persisted watch list
@@ -93,29 +97,34 @@ describe('switchLibrary', () => {
 describe('openDbFor (startup guard)', () => {
   it('opens the configured library when it works', () => {
     const s = settings()
-    const db = openDbFor(s)
+    const opened = openDbFor(s)
     expect(openIndex).toHaveBeenCalledWith('E:/lib')
-    expect(db).toBeDefined()
+    expect(opened.db).toBeDefined()
+    expect(opened.library).toBe('E:/lib')
     expect(saveSettings).not.toHaveBeenCalled()
     expect(s.library).toBe('E:/lib')
   })
 
-  it('falls back to the default library when the configured one cannot open, and persists the reset', () => {
+  it('serves the default library in-session on a dead configured dir WITHOUT persisting the swap', () => {
     const s = settings()
     s.library = 'E:/dead'
-    const db = openDbFor(s)
-    expect(s.library).toBe(defaultLibrary())
+    const opened = openDbFor(s)
+    // the fallback db targets the default library…
     expect(openIndex).toHaveBeenNthCalledWith(2, defaultLibrary())
-    expect(saveSettings).toHaveBeenCalledWith(s)
-    expect(db).toBeDefined()
+    expect(opened.library).toBe(defaultLibrary())
+    // …but the user's configured choice survives on disk and in settings —
+    // settings:get reads it and its W_OK probe fails → read-only banner
+    expect(s.library).toBe('E:/dead')
+    expect(saveSettings).not.toHaveBeenCalled()
   })
 
-  it('propagates (persisting the reset first) when even the default library cannot open', () => {
+  it('propagates (without persisting anything) when even the default library cannot open', () => {
     const s = settings()
     s.library = 'E:/dead'
     openIndex.mockImplementation(() => { throw new Error('nope') })
     expect(() => openDbFor(s)).toThrow('nope')
-    expect(s.library).toBe(defaultLibrary())
-    expect(saveSettings).toHaveBeenCalledWith(s)
+    // user's choice still intact — they fix perms and retry
+    expect(s.library).toBe('E:/dead')
+    expect(saveSettings).not.toHaveBeenCalled()
   })
 })
