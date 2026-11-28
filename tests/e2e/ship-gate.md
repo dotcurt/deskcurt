@@ -195,6 +195,23 @@ FAIL:
 
 ---
 
+## 14. Update-feed integrity
+
+- [ ] `latest.yml` `path` field matches an uploaded release asset name
+      EXACTLY (else the update feed 404s on the first real update). The
+      build makes this a no-op — artifact names are dash-native
+      (`deskcurt-${version}.${ext}`, pinned by
+      `tests/unit/updaterPolicy.test.ts`) — but verify on the live release:
+      download `latest.yml` from the GitHub release, read its `path`, and
+      confirm a release asset with that exact filename exists.
+      Expected: `deskcurt-0.1.0.exe` in the yml, `deskcurt-0.1.0.exe` in the
+      assets. The old dot-named `deskcurt Setup 0.1.0.exe` assets must NOT
+      be present (they diverge from the feed).
+
+FAIL:
+
+---
+
 ## Ship decision
 
 All steps green → ship v0.1.0.
