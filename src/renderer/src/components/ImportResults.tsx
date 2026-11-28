@@ -3,6 +3,8 @@ import type { ImportResult } from '../../../shared/types'
 
 interface ImportResultsProps {
   results: ImportResult[]
+  /** Live zip-sweep progress (design screen 2); null when no sweep runs. */
+  progress?: { done: number; total: number } | null
   onDismiss(): void
 }
 
@@ -25,6 +27,9 @@ export function ImportResults(props: ImportResultsProps): JSX.Element {
           ✕
         </button>
       </div>
+      {props.progress != null && (
+        <div className="import-progress">importing zip… {props.progress.done}/{props.progress.total}</div>
+      )}
       {props.results.map((r, i) => (
         <div key={i} className={`import-item ${r.state}`}>
           <span className="mark">{r.state === 'converted' ? '✓' : '✕'}</span>

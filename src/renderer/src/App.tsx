@@ -9,6 +9,7 @@ import { Library } from './components/Library'
 import { ReadingPane } from './components/ReadingPane'
 import type { PaneBody } from './components/ReadingPane'
 import { ImportResults } from './components/ImportResults'
+import { PasteDialog } from './components/PasteDialog'
 import { NeedsHelp } from './components/NeedsHelp'
 import { Settings } from './components/Settings'
 import type { SortDir, SortKey } from './components/RowList'
@@ -43,6 +44,10 @@ export default function App(): JSX.Element {
   // Degraded read-only mode: settings:get writable=false disables imports.
   // Strict ===false so a missing field (older main) degrades to writable.
   const [readOnly, setReadOnly] = useState(false)
+  // Live zip-sweep progress (import:zip onProgress); null = no sweep running.
+  const [zipProgress, setZipProgress] = useState<{ done: number; total: number } | null>(null)
+  // Paste dialog overlay (toolbar PASTE button).
+  const [pasteOpen, setPasteOpen] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dismissTimer = useRef<number | undefined>(undefined)
@@ -126,26 +131,15 @@ export default function App(): JSX.Element {
     return off
   }, [refreshRows])
 
-  const runImport = useCallback(
-    async (paths: string[]): Promise<void> => {
-      if (paths.length === 0) return
-      let batch: ImportResult[]
-      try {
-        batch = await window.deskcurt.importPaths(paths)
-      } catch (e) {
-        // import:paths can reject (assertCtx throw, IPC error). Surface it
-        // through the same banner/needs-help machinery as per-file failures.
-        batch = [
-          {
-            state: 'failed',
-            reason: e instanceof Error ? e.message.slice(0, 120) : 'import failed'
-          }
-        ]
-      }
-      // Accumulate: merge into the still-visible banner instead of replacing
-      // it, so drop B arriving before drop A is dismissed cannot erase A's
-      // failures. Stale converted lines from earlier batches are dropped —
-      // only the newest batch's conversions are shown.
+  /**
+   * Shared tail of every import door (paths, zip, paste): merge the batch
+   * into the still-visible banner instead of replacing it, so drop B
+   * arriving before drop A is dismissed cannot erase A's failures. Stale
+   * converted lines from earlier batches are dropped — only the newest
+   * batch's conversions are shown.
+   */
+  const mergeBatch = useCallback(
+    async (batch: ImportResult[]): Promise<void> => {
       setResults(cur => {
         const prev = (cur ?? []).filter(r => r.state !== 'converted')
         const next = [...prev, ...batch]
@@ -164,6 +158,63 @@ export default function App(): JSX.Element {
       }, CONVERTED_AUTO_DISMISS_MS)
     },
     [refreshRows]
+  )
+
+  const runImport = useCallback(
+    async (paths: string[]): Promise<void> => {
+      if (paths.length === 0) return
+      const batch: ImportResult[] = []
+      // .zip paths route to the bulk sweep door (worker conversion + live
+      // progress); everything else stays on the per-file path. The split is
+      // per-path so a mixed drop uses both doors in one banner.
+      const zips = paths.filter(p => p.toLowerCase().endsWith('.zip'))
+      const rest = paths.filter(p => !p.toLowerCase().endsWith('.zip'))
+      for (const zipPath of zips) {
+        setZipProgress({ done: 0, total: 0 })
+        try {
+          batch.push(
+            ...(await window.deskcurt.importZip(zipPath, (done, total) => setZipProgress({ done, total })))
+          )
+        } catch (e) {
+          batch.push({
+            state: 'failed',
+            reason: e instanceof Error ? e.message.slice(0, 120) : 'zip import failed'
+          })
+        } finally {
+          setZipProgress(null)
+        }
+      }
+      if (rest.length > 0) {
+        try {
+          batch.push(...(await window.deskcurt.importPaths(rest)))
+        } catch (e) {
+          // import:paths can reject (assertCtx throw, IPC error). Surface it
+          // through the same banner/needs-help machinery as per-file failures.
+          batch.push({
+            state: 'failed',
+            reason: e instanceof Error ? e.message.slice(0, 120) : 'import failed'
+          })
+        }
+      }
+      await mergeBatch(batch)
+    },
+    [mergeBatch]
+  )
+
+  const runPaste = useCallback(
+    async (title: string, text: string): Promise<void> => {
+      setPasteOpen(false)
+      let batch: ImportResult[]
+      try {
+        batch = [await window.deskcurt.importPaste(title, text)]
+      } catch (e) {
+        batch = [
+          { state: 'failed', reason: e instanceof Error ? e.message.slice(0, 120) : 'paste import failed' }
+        ]
+      }
+      await mergeBatch(batch)
+    },
+    [mergeBatch]
   )
 
   const importFiles = useCallback(
@@ -337,6 +388,7 @@ export default function App(): JSX.Element {
         type="file"
         multiple
         hidden
+        accept=".curt,.json,.jsonl,.txt,.zip"
         onChange={e => {
           importFiles(e.target.files)
           e.target.value = ''
@@ -390,6 +442,7 @@ export default function App(): JSX.Element {
             readMode={readMode}
             onReadModeChange={setReadMode}
             onImport={() => fileInputRef.current?.click()}
+            onPaste={() => setPasteOpen(true)}
             importDisabled={readOnly}
           />
           <div className="main-body">
@@ -422,6 +475,15 @@ export default function App(): JSX.Element {
       )}
       {results !== null && results.length > 0 && (
         <ImportResults results={results} onDismiss={dismissResults} />
+      )}
+      {zipProgress !== null && (
+        <ImportResults results={[]} progress={zipProgress} onDismiss={dismissResults} />
+      )}
+      {pasteOpen && (
+        <PasteDialog
+          onSubmit={(title, text) => void runPaste(title, text)}
+          onClose={() => setPasteOpen(false)}
+        />
       )}
     </div>
   )
