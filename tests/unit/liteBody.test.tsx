@@ -252,8 +252,77 @@ describe('ReadingPane overlay keyboard affordances (Task 14 carry-forward)', () 
     expect(pane.className).toContain('reading-pane-full')
     expect(pane.getAttribute('role')).toBe('dialog')
     expect(pane.getAttribute('aria-modal')).toBe('true')
+    // focus moved into the pane per the aria-modal containment promise
+    expect(document.activeElement).toBe(pane)
 
+    // Space toggles only from the header — refocus it (Escape is the in-pane exit)
+    head.focus()
     await user.keyboard(' ')
     expect(pane.className).not.toContain('reading-pane-full')
+  })
+
+  it('header announces as an expandable button', () => {
+    const { container } = render(
+      <ReadingPane
+        title="t"
+        body={body}
+        copyNote={null}
+        readMode="normal"
+        onClose={noop}
+        onReveal={noop}
+        onCopy={noop}
+      />
+    )
+    const head = container.querySelector('.reading-head') as HTMLElement
+    expect(head.getAttribute('role')).toBe('button')
+    expect(head.getAttribute('aria-expanded')).toBe('false')
+    expect(head.getAttribute('aria-label')).toBe('Expand reading view')
+
+    fireEvent.doubleClick(head)
+    expect(head.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('Space toggles without scrolling the page', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <ReadingPane
+        title="t"
+        body={body}
+        copyNote={null}
+        readMode="normal"
+        onClose={noop}
+        onReveal={noop}
+        onCopy={noop}
+      />
+    )
+    const pane = container.querySelector('.reading-pane') as HTMLElement
+    const head = container.querySelector('.reading-head') as HTMLElement
+    head.focus()
+    await user.keyboard(' ')
+    expect(pane.className).toContain('reading-pane-full')
+  })
+
+  it('focus moves into the pane on expand and returns to the header on Escape', () => {
+    const { container } = render(
+      <ReadingPane
+        title="t"
+        body={body}
+        copyNote={null}
+        readMode="normal"
+        onClose={noop}
+        onReveal={noop}
+        onCopy={noop}
+      />
+    )
+    const pane = container.querySelector('.reading-pane') as HTMLElement
+    const head = container.querySelector('.reading-head') as HTMLElement
+
+    head.focus()
+    fireEvent.doubleClick(head)
+    expect(document.activeElement).toBe(pane)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(pane.className).not.toContain('reading-pane-full')
+    expect(document.activeElement).toBe(head)
   })
 })

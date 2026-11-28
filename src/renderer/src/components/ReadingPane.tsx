@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { JSX, KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Mode, ViewerConversation } from '../../../shared/types'
 import { NormalBody } from './NormalBody'
@@ -25,6 +25,9 @@ interface ReadingPaneProps {
 export function ReadingPane(props: ReadingPaneProps): JSX.Element {
   const conv = props.body.kind === 'data' ? props.body.conversation : null
   const [full, setFull] = useState(false)
+  const paneRef = useRef<HTMLElement | null>(null)
+  const headRef = useRef<HTMLDivElement | null>(null)
+  const wasFull = useRef(false)
 
   // Escape exits the full-window overlay (mirrors the double-click toggle).
   useEffect(() => {
@@ -36,24 +39,44 @@ export function ReadingPane(props: ReadingPaneProps): JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [full])
 
+  // aria-modal promises keyboard containment: move focus into the pane when
+  // it opens, hand it back to the header when it closes (not on first mount).
+  useEffect(() => {
+    if (full) {
+      paneRef.current?.focus()
+      wasFull.current = true
+    } else if (wasFull.current) {
+      wasFull.current = false
+      headRef.current?.focus()
+    }
+  }, [full])
+
   const toggleFull = (): void => setFull(f => !f)
   const onHeadKeyDown = (e: ReactKeyboardEvent): void => {
-    if (e.key === 'Enter' || e.key === ' ') toggleFull()
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault() // Space must toggle, not scroll the page
+      toggleFull()
+    }
   }
 
   return (
     <section
+      ref={paneRef}
+      tabIndex={-1}
       className={`reading-pane${full ? ' reading-pane-full' : ''}`}
       aria-label="Reading pane"
       role={full ? 'dialog' : undefined}
       aria-modal={full ? true : undefined}
     >
       <div
+        ref={headRef}
         className="reading-head"
         onDoubleClick={toggleFull}
         tabIndex={0}
+        role="button"
+        aria-expanded={full}
         onKeyDown={onHeadKeyDown}
-        aria-label="Toggle full-window reading"
+        aria-label="Expand reading view"
       >
         <span className="reading-title">{props.title}</span>
         <button type="button" className="reading-close" aria-label="Close reading pane" onClick={props.onClose}>
