@@ -342,6 +342,33 @@ button {
 .card-source { color: var(--green); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-date { color: var(--muted); flex: none; }
 
+/* star affordance (grid cards + list rows) */
+
+.card-star,
+.row-star {
+  flex: none;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.card-star:hover,
+.row-star:hover { color: var(--accent); }
+.card-star.starred,
+.row-star.starred { color: var(--green); }
+
+/* no-match (empty filtered results — distinct from the empty-library pitch) */
+
+.no-match {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  padding: 16px 0;
+}
+
 /* list */
 
 .rows { display: flex; flex-direction: column; }

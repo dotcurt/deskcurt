@@ -8,12 +8,16 @@ import type { ViewMode } from './Toolbar'
 interface LibraryProps {
   rows: IndexRow[]
   loading: boolean
+  // true when the result set is narrowed by search/filters: an empty list is
+  // "no match", not the empty-library pitch.
+  searchActive: boolean
   viewMode: ViewMode
   sortKey: SortKey
   sortDir: SortDir
   onSort(key: SortKey): void
   selectedId: number | null
   onSelect(id: number): void
+  onToggleStar(id: number, starred: boolean): void
   onImport(): void
 }
 
@@ -25,6 +29,13 @@ export function Library(props: LibraryProps): JSX.Element {
   if (props.loading) return <div className="library" />
 
   if (props.rows.length === 0) {
+    if (props.searchActive) {
+      return (
+        <div className="library">
+          <p className="no-match">no conversations match</p>
+        </div>
+      )
+    }
     return (
       <div className="library">
         <div className="empty">
@@ -45,6 +56,7 @@ export function Library(props: LibraryProps): JSX.Element {
           rows={props.rows}
           selectedId={props.selectedId}
           onSelect={props.onSelect}
+          onToggleStar={props.onToggleStar}
         />
       ) : (
         <RowList
@@ -54,6 +66,7 @@ export function Library(props: LibraryProps): JSX.Element {
           onSort={props.onSort}
           selectedId={props.selectedId}
           onSelect={props.onSelect}
+          onToggleStar={props.onToggleStar}
         />
       )}
     </div>

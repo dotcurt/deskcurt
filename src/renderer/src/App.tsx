@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { JSX } from 'react'
-import type { ImportResult, IndexRow, Mode, Source } from '../../shared/types'
+import type { ImportResult, IndexRow, Mode, SearchFilters, Source } from '../../shared/types'
 import { Sidebar } from './components/Sidebar'
 import type { SourceFilter } from './components/Sidebar'
 import { Toolbar } from './components/Toolbar'
@@ -13,15 +13,21 @@ import { NeedsHelp } from './components/NeedsHelp'
 import type { SortDir, SortKey } from './components/RowList'
 
 const CONVERTED_AUTO_DISMISS_MS = 4000
+const SEARCH_DEBOUNCE_MS = 200
 
 export default function App(): JSX.Element {
+  // rows = what server-side search currently matches (the grid/list source).
+  // allRows = the last unfiltered fetch — sidebar counts must not shrink when
+  // a search or filter narrows results.
   const [rows, setRows] = useState<IndexRow[]>([])
+  const [allRows, setAllRows] = useState<IndexRow[]>([])
   const [results, setResults] = useState<ImportResult[] | null>(null)
   const [needsHelp, setNeedsHelp] = useState<ImportResult[]>([])
   const [viewMode, setViewMode] = useState<ViewMode>('grid')
   const [readMode, setReadMode] = useState<Mode>('normal')
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
+  const [debouncedQuery, setDebouncedQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [starredOnly, setStarredOnly] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>('createdAt')
@@ -29,27 +35,28 @@ export default function App(): JSX.Element {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [paneBody, setPaneBody] = useState<PaneBody>({ kind: 'loading' })
   const [copyNote, setCopyNote] = useState<string | null>(null)
+  const [refreshNonce, setRefreshNonce] = useState(0)
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const dismissTimer = useRef<number | undefined>(undefined)
+  const debounceTimer = useRef<number | undefined>(undefined)
   const resultsRef = useRef<ImportResult[] | null>(null)
   resultsRef.current = results
 
+  // Full-list fetch for sidebar counts; the nonce tells the search effect to
+  // re-run with the current filters (e.g. after an import).
   const refreshRows = useCallback(async (): Promise<void> => {
-    setRows(await window.deskcurt.listRows())
+    setAllRows(await window.deskcurt.listRows())
+    setRefreshNonce(n => n + 1)
   }, [])
 
   useEffect(() => {
     let cancelled = false
     void (async () => {
       try {
-        const [settings, allRows] = await Promise.all([
-          window.deskcurt.getSettings(),
-          window.deskcurt.listRows()
-        ])
+        const settings = await window.deskcurt.getSettings()
         if (cancelled) return
         setReadMode(settings.defaultMode)
-        setRows(allRows)
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -57,8 +64,31 @@ export default function App(): JSX.Element {
     return () => {
       cancelled = true
       window.clearTimeout(dismissTimer.current)
+      window.clearTimeout(debounceTimer.current)
     }
   }, [])
+
+  // Server-side search (SQLite FTS5). Query, source filter and starred filter
+  // compose in one call; an unfiltered run doubles as the full-list fetch that
+  // feeds the sidebar counts. Debounced query edits land here via
+  // debouncedQuery; the cancelled flag drops stale responses.
+  useEffect(() => {
+    let cancelled = false
+    const filters: SearchFilters = {
+      q: debouncedQuery || undefined,
+      source: sourceFilter === 'all' ? undefined : sourceFilter,
+      starred: starredOnly || undefined
+    }
+    void (async () => {
+      const res = await window.deskcurt.search(filters)
+      if (cancelled) return
+      setRows(res)
+      if (!filters.q && !filters.source && !filters.starred) setAllRows(res)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [debouncedQuery, sourceFilter, starredOnly, refreshNonce])
 
   const runImport = useCallback(
     async (paths: string[]): Promise<void> => {
@@ -117,14 +147,34 @@ export default function App(): JSX.Element {
     setResults(null)
   }, [])
 
+  // Debounce keystrokes into debouncedQuery; re-typing and unmount cancel the
+  // pending timer.
+  const handleQueryChange = useCallback((q: string): void => {
+    setQuery(q)
+    window.clearTimeout(debounceTimer.current)
+    debounceTimer.current = window.setTimeout(() => setDebouncedQuery(q), SEARCH_DEBOUNCE_MS)
+  }, [])
+
+  // Optimistic star flip in both row sets; revert only on error. No refetch —
+  // the server persists and the sidebar counts update locally in lockstep.
+  const toggleStar = useCallback((id: number, next: boolean): void => {
+    const flip = (list: IndexRow[]): IndexRow[] =>
+      list.map(r => (r.id === id ? { ...r, starred: next } : r))
+    const revert = (list: IndexRow[]): IndexRow[] =>
+      list.map(r => (r.id === id ? { ...r, starred: !next } : r))
+    setRows(flip)
+    setAllRows(flip)
+    window.deskcurt.setStarred(id, next).catch(() => {
+      setRows(revert)
+      setAllRows(revert)
+    })
+  }, [])
+
   const visibleRows = useMemo(() => {
-    const filtered = rows.filter(
-      r =>
-        (sourceFilter === 'all' || r.source === sourceFilter) &&
-        (!starredOnly || r.starred)
-    )
+    // Filtering already happened server-side; sorting stays client-side so the
+    // sort/view toggles keep working over whatever rows are loaded.
     const dir = sortDir === 'asc' ? 1 : -1
-    return [...filtered].sort((a, b) => {
+    return [...rows].sort((a, b) => {
       const av = a[sortKey]
       const bv = b[sortKey]
       const cmp =
@@ -133,15 +183,20 @@ export default function App(): JSX.Element {
           : String(av).localeCompare(String(bv))
       return cmp * dir
     })
-  }, [rows, sourceFilter, starredOnly, sortKey, sortDir])
+  }, [rows, sortKey, sortDir])
 
   const sourceCounts = useMemo(() => {
     const counts = new Map<Source, number>()
-    for (const r of rows) counts.set(r.source, (counts.get(r.source) ?? 0) + 1)
+    for (const r of allRows) counts.set(r.source, (counts.get(r.source) ?? 0) + 1)
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
-  }, [rows])
+  }, [allRows])
 
-  const starredCount = useMemo(() => rows.filter(r => r.starred).length, [rows])
+  const starredCount = useMemo(() => allRows.filter(r => r.starred).length, [allRows])
+
+  // True when the current result set is narrowed by search/filters — an empty
+  // list then means "no match", not "empty library".
+  const searchActive =
+    debouncedQuery !== '' || sourceFilter !== 'all' || starredOnly
 
   const selectedRow = useMemo(() => rows.find(r => r.id === selectedId) ?? null, [rows, selectedId])
   const selectedRelPath = selectedRow?.relPath ?? null
@@ -240,6 +295,7 @@ export default function App(): JSX.Element {
           }}
           onSelectStarred={() => setStarredOnly(true)}
         />
+
         <NeedsHelp
           items={needsHelp}
           onClearItem={i => setNeedsHelp(prev => prev.filter((_, idx) => idx !== i))}
@@ -249,7 +305,7 @@ export default function App(): JSX.Element {
       <main className="app-main">
         <Toolbar
           query={query}
-          onQueryChange={setQuery}
+          onQueryChange={handleQueryChange}
           viewMode={viewMode}
           onViewModeChange={setViewMode}
           readMode={readMode}
@@ -260,12 +316,14 @@ export default function App(): JSX.Element {
           <Library
             rows={visibleRows}
             loading={loading}
+            searchActive={searchActive}
             viewMode={viewMode}
             sortKey={sortKey}
             sortDir={sortDir}
             onSort={handleSort}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            onToggleStar={toggleStar}
             onImport={() => fileInputRef.current?.click()}
           />
           {selectedRelPath !== null && selectedRow !== null && (

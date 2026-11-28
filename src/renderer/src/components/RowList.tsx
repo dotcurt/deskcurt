@@ -11,6 +11,7 @@ interface RowListProps {
   onSort(key: SortKey): void
   selectedId: number | null
   onSelect(id: number): void
+  onToggleStar(id: number, starred: boolean): void
 }
 
 const COLUMNS: Array<{ key: SortKey; label: string }> = [
@@ -47,6 +48,19 @@ export function RowList(props: RowListProps): JSX.Element {
             if (e.key === 'Enter' || e.key === ' ') props.onSelect(row.id)
           }}
         >
+          <button
+            type="button"
+            className={`row-star${row.starred ? ' starred' : ''}`}
+            aria-label={row.starred ? `Unstar ${row.title}` : `Star ${row.title}`}
+            onClick={e => {
+              e.stopPropagation()
+              props.onToggleStar(row.id, !row.starred)
+            }}
+            // keep Enter/Space on the star from also selecting the row
+            onKeyDown={e => e.stopPropagation()}
+          >
+            {row.starred ? '★' : '☆'}
+          </button>
           <span className="row-title">{row.title}</span>
           <span className="row-source">{row.source}</span>
           <span className="row-date">{row.createdAt.slice(0, 10)}</span>
