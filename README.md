@@ -14,6 +14,15 @@ deferred; see `docs/POLISH-LEDGER.md`).
 - `.curt` file association and `curtis://` deep links are registered by the
   Windows installer
 
+## Install
+
+```
+winget install dotcurt.deskcurt
+```
+
+Or download the installer from [Releases](https://github.com/dotcurt/deskcurt/releases).
+The build is unsigned — SmartScreen will warn; **More info → Run anyway**.
+
 ## Develop
 
 ```
