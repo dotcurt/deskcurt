@@ -138,21 +138,35 @@ export async function switchLibrary(settings: WatchedSettings, db: IDatabase, ne
 
 /**
  * Startup guard: a settings.json naming an unopenable library (moved/deleted
- * dir, disconnected share) must not crash-loop the app in whenReady. Serve
- * the default library IN-SESSION without persisting the swap — the user's
- * configured choice survives on disk (they fix perms / re-mount and it just
- * works on next launch). Because settings.library still names the dead dir,
- * settings:get's W_OK probe reports writable:false → the renderer shows the
- * read-only banner instead of silently writing somewhere the user didn't ask
- * for. Returns which library the served db actually targets so fs-side
- * handlers stay coherent (IpcCtx.library).
+ * dir, a file where the folder should be, disconnected share) must not
+ * crash-loop the app in whenReady. Serve the default library IN-SESSION
+ * without persisting the swap — the user's configured choice survives on
+ * disk (they restore the folder / fix perms / re-mount and it just works on
+ * next launch). Because settings.library still names the dead path,
+ * settings:get reports writable:false → the renderer shows the read-only
+ * banner instead of silently writing somewhere the user didn't ask for.
+ * Returns which library the served db actually targets so fs-side handlers
+ * stay coherent (IpcCtx.library).
+ *
+ * A configured path that is missing or not a directory is caught BEFORE
+ * openIndex: its recursive mkdir would recreate a deleted folder as an
+ * empty, writable library. The default library is the one exception — a
+ * first run still creates it.
  */
 export function openDbFor(settings: WatchedSettings): { db: IDatabase; library: string } {
-  try {
-    return { db: openIndex(settings.library), library: settings.library }
-  } catch {
-    return { db: openIndex(defaultLibrary()), library: defaultLibrary() }
+  const fallback = defaultLibrary()
+  const configured = settings.library
+  const missing = !fs.existsSync(configured) || !fs.statSync(configured).isDirectory()
+  const isDefault = normalizeKey(configured) === normalizeKey(fallback)
+  if (!missing || isDefault) {
+    try {
+      return { db: openIndex(configured), library: configured }
+    } catch {
+      // Any other open failure (read-only dir, disconnected share) falls
+      // through to the default library.
+    }
   }
+  return { db: openIndex(fallback), library: fallback }
 }
 
 /**

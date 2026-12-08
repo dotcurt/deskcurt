@@ -62,7 +62,19 @@ describe('libraryWritable', () => {
     expect(libraryWritable(path.join(os.tmpdir(), 'deskcurt-nope-xyz'))).toBe(false)
   })
 
-  // POSIX only: win32 accessSync W_OK degenerates to an existence check.
+  it('reports a regular file as not writable', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-file-'))
+    const file = path.join(dir, 'not-a-library')
+    fs.writeFileSync(file, 'this is a file, not a library folder')
+    try {
+      expect(libraryWritable(file)).toBe(false)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  // POSIX only: win32 accessSync W_OK passes for a read-only dir too (ACLs
+  // are not POSIX bits), so a chmod 555 dir is only detectable off win32.
   it.skipIf(isWin)('reports a chmod 555 dir as not writable', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-readonly-'))
     fs.chmodSync(dir, 0o555)
