@@ -298,10 +298,6 @@ test.describe('stars', () => {
   })
 
   test('un-starring removes the conversation from the Starred view', async ({ box }) => {
-    test.fixme(
-      true,
-      'BUG #12 (confirmed by enabling this test): un-starring inside the Starred view keeps the conversation listed — star toggles never re-run the search (App.tsx toggleStar)'
-    )
     const d = await box.launch()
     const page = d.page
     await seed(d, TRIO)

@@ -110,7 +110,7 @@ export function dayLabel(ms: number): string {
 
 // ---- getting conversations in ----
 
-/** Dismiss the import-results banner if it is up (it covers the toolbar's right end and top-right cards). */
+/** Dismiss the import-results banner if it is up (it covers the bottom-left cards). */
 export async function clearBanner(page: Page): Promise<void> {
   if ((await ui.banner(page).count()) === 0) return
   // Converted entries also auto-dismiss after ~4s; either way the banner must be gone.

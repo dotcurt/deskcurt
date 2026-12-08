@@ -44,6 +44,13 @@ async function paste(page: Page, title: string, text: string): Promise<void> {
   await ui.pasteSubmit(page).click()
 }
 
+interface Rect { x: number; y: number; width: number; height: number }
+
+/** True when two bounding boxes share any area (touching edges do not count). */
+function intersects(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
 test.describe('IMPORT button: single files', () => {
   test('IMPORT picks one .curt and stores it verbatim under curt/', async ({ box }) => {
     const d = await box.launch()
@@ -568,11 +575,6 @@ test.describe('import banner and NEEDS HELP tray', () => {
   })
 
   test('IMPORT stays clickable while a failure banner is showing', async ({ box }) => {
-    test.fixme(
-      true,
-      'BUG #13 (confirmed by enabling this test): the import banner (fixed, top-right, 360px wide) covers the toolbar\'s IMPORT and PASTE buttons; ' +
-        'failure lines stay until dismissed, so IMPORT cannot be clicked again until the banner is dismissed'
-    )
     const d = await box.launch()
     const page = d.page
     const drops = box.sandbox.dir('drops')
@@ -586,27 +588,62 @@ test.describe('import banner and NEEDS HELP tray', () => {
     await expect(ui.card(page, 'Second import')).toBeVisible()
   })
 
+  test('a failure banner covers neither the toolbar buttons nor the reading pane controls', async ({ box }) => {
+    const d = await box.launch()
+    const page = d.page
+    const drops = box.sandbox.dir('drops')
+    const broken = path.join(drops, 'broken.curt')
+    corruptFile(broken)
+
+    await importWithToolbar(page, [writeCurt(drops, { title: 'Readable' })])
+    await expect(ui.card(page, 'Readable')).toBeVisible()
+    await ui.dismissBanner(page).click()
+    await ui.card(page, 'Readable').click()
+    await expect(ui.reveal(page)).toBeVisible()
+
+    await importWithToolbar(page, [broken])
+    await expect(ui.bannerItems(page, 'failed')).toHaveText(['invalid .curt file'])
+
+    const banner = await ui.banner(page).boundingBox()
+    if (banner === null) throw new Error('the import banner is not rendered')
+    const controls = {
+      IMPORT: ui.importBtn(page),
+      PASTE: ui.pasteBtn(page),
+      'pane close': ui.paneClose(page),
+      'pane expand': ui.paneExpand(page),
+      REVEAL: ui.reveal(page),
+      // Measured only: COPY writes the real Windows clipboard.
+      COPY: page.getByRole('button', { name: 'COPY', exact: true })
+    }
+    for (const [name, control] of Object.entries(controls)) {
+      const rect = await control.boundingBox()
+      if (rect === null) throw new Error(`${name} is not rendered`)
+      expect(intersects(banner, rect), `${name} sits under the import banner`).toBe(false)
+    }
+
+    // Still whole on screen at the default window size (1280x800).
+    const viewport = await page.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight }))
+    expect(banner.x).toBeGreaterThanOrEqual(0)
+    expect(banner.y).toBeGreaterThanOrEqual(0)
+    expect(banner.x + banner.width).toBeLessThanOrEqual(viewport.width)
+    expect(banner.y + banner.height).toBeLessThanOrEqual(viewport.height)
+    expectClean(d)
+  })
+
   test('a second import while a failure banner is still up keeps the earlier failures', async ({ box }) => {
     const d = await box.launch()
     const page = d.page
     const drops = box.sandbox.dir('drops')
     const broken = path.join(drops, 'broken.curt')
     corruptFile(broken)
-    // While the banner is up it covers the IMPORT button, so the next imports
-    // go through the keyboard (focus + Enter opens the same file chooser).
-    const importWithKeyboard = async (files: string[]): Promise<void> => {
-      await ui.importBtn(page).focus()
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')])
-      await chooser.setFiles(files)
-    }
 
     await importWithToolbar(page, [broken])
     await expect(ui.bannerItems(page, 'failed')).toHaveText(['invalid .curt file'])
 
-    await importWithKeyboard([copyFixture('plain.txt', drops)])
+    await importWithToolbar(page, [copyFixture('plain.txt', drops)])
     await expect(ui.bannerItems(page)).toHaveText(['invalid .curt file', 'plain text — use Paste import'])
 
-    await importWithKeyboard([writeCurt(drops, { title: 'Good one' })])
+    await importWithToolbar(page, [writeCurt(drops, { title: 'Good one' })])
     // The banner lists earlier failures first, then the newest batch.
     await expect(ui.bannerItems(page)).toHaveText([
       'invalid .curt file',
