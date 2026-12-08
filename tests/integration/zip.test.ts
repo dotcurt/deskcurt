@@ -147,6 +147,14 @@ describe('sweepZip', () => {
     expect(progress[progress.length - 1].done).toBe(3)
   })
 
+  it('reports a malformed export entry with a plain reason, never engine text', async () => {
+    const zipPath = makeZip({ 'conversations.json': JSON.stringify([{ title: 'broken', mapping: null }]) })
+    const { onProgress } = collect()
+    const results = await sweepZip(zipPath, ctx, onProgress)
+    expect(results).toEqual([{ state: 'failed', reason: 'could not be read as a conversation export' }])
+    expect(ctx.db.count()).toBe(0)
+  })
+
   it('returns a single failed result for a corrupt zip without throwing', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-zipbuild-'))
     tmpRoots.push(tmp)

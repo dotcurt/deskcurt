@@ -282,6 +282,26 @@ test.describe('IMPORT button: zip sweep', () => {
     expectClean(d)
   })
 
+  test('a malformed export fails with a plain reason, never engine text', async ({ box }) => {
+    const d = await box.launch()
+    const page = d.page
+    const drops = box.sandbox.dir('drops')
+    // A ChatGPT-shaped entry whose mapping is null: the converter used to die
+    // inside Object.values and the banner showed the TypeError.
+    const malformed = JSON.stringify([{ title: 'broken', mapping: null }])
+    const loose = path.join(drops, 'broken.json')
+    fs.writeFileSync(loose, malformed)
+    const zip = makeZip(path.join(drops, 'malformed.zip'), { 'conversations.json': malformed })
+
+    await importWithToolbar(page, [loose, zip])
+
+    const reason = 'could not be read as a conversation export'
+    await expect(ui.bannerItems(page, 'failed')).toHaveText([reason, reason])
+    expect(await rowsOf(page)).toEqual([])
+    expect(libraryFiles(box.sandbox.library)).toEqual([])
+    expectClean(d)
+  })
+
   test('any.zip holds only a text file, so nothing imports and the banner says why', async ({ box }) => {
     const d = await box.launch()
     const page = d.page

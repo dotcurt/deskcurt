@@ -8,6 +8,7 @@ import { parseCurt } from './converters/emit'
 import { convertChatgptConversation, isChatgptConversation } from './converters/chatgpt'
 import { convertVia } from './converters/suite'
 import { convertDetected, planAndWrite } from './pipeline'
+import { failureReason } from './reasons'
 import type { ConvertibleFormat, PipelineCtx } from './pipeline'
 import type { CurtDoc } from './converters/types'
 import type { ImportResult, Source } from '../shared/types'
@@ -50,7 +51,7 @@ export type ZipProgress = (done: number, total: number, r: ImportResult) => void
 export interface ZipSweep { tempDir: string; units: ZipUnit[] }
 
 function errReason(e: unknown): string {
-  return e instanceof Error ? e.message.slice(0, 120) : 'conversion error'
+  return failureReason(e, 'could not be read as a conversation export')
 }
 
 /**

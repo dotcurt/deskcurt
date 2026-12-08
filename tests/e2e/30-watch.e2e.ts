@@ -93,7 +93,8 @@ test.describe('watch folders', () => {
       await ui.watchInput(page).fill(input)
       await ui.watchAdd(page).click()
 
-      await expect(ui.watchError(page)).toContainText(message)
+      // Exactly the handler's message: Electron's IPC wrapper is stripped.
+      await expect(ui.watchError(page)).toHaveText(message)
       await expect(ui.watchInput(page)).toHaveValue(input)
       await expect(ui.watchEmpty(page)).toBeVisible()
       expect(persistedSettings(box.sandbox.userData).watched).toEqual([])

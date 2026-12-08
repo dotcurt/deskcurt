@@ -6,6 +6,7 @@ import { slugify, uniquify, sourceDir } from './library'
 import { writeCurt, parseCurt } from './converters/emit'
 import { convertChatgptConversation, isChatgptConversation } from './converters/chatgpt'
 import { convertVia } from './converters/suite'
+import { failureReason } from './reasons'
 import type { CurtDoc } from './converters/types'
 import type { ImportResult, IndexRow, Source } from '../shared/types'
 import type { IDatabase } from './index'
@@ -147,6 +148,6 @@ export async function ingestPath(absPath: string, ctx: PipelineCtx): Promise<Imp
     const { doc, source } = convertDetected(fmt, raw)
     return await planAndWrite(doc, source, ctx)
   } catch (e) {
-    return { state: 'failed', reason: e instanceof Error ? e.message.slice(0, 120) : 'conversion error' }
+    return { state: 'failed', reason: failureReason(e, 'could not be read as a conversation export') }
   }
 }
