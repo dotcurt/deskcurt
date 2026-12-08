@@ -16,18 +16,13 @@ import { ui } from './helpers/ui'
 /**
  * REBUILD INDEX (ship gate 9): a full reindex of the .curt files on disk.
  * The note's count is checked against the index itself; the library view is
- * asserted only in the two skipped tests, which pin the BUG below.
+ * asserted only in the one skipped test, which pins the BUG below.
  */
 
 const STALE_VIEW_BUG =
   'BUG #8 (confirmed by enabling this test): REBUILD INDEX never refreshes the renderer — Settings.runRebuild only records the count, so the sidebar ' +
   'ALL pill and the grid keep the pre-rebuild rows (ship gate 9 expects the note to equal the ALL count). Found by ' +
   'code reading; not executed in the authoring session'
-
-const STALE_STAR_BUG =
-  'BUG #7 (confirmed by enabling this test): after a rebuild the grid still holds the old rows while rebuild() reissues ids in file order, so the star ' +
-  'control sends the old id and stars whichever conversation now owns it. Found by code reading; not executed in the ' +
-  'authoring session'
 
 async function expectAppUp(d: Deskcurt): Promise<void> {
   expect(await d.app.evaluate(({ app }) => app.isReady())).toBe(true)
@@ -72,8 +67,6 @@ test.describe('rebuild index', () => {
   })
 
   test('after a rebuild, the star control on a card stars that same conversation', async ({ box }) => {
-
-    test.fixme(true, STALE_STAR_BUG)
     const drops = box.sandbox.dir('drops')
     const beta = writeCurt(drops, { title: 'Beta imported first' }, 'beta.curt')
     const alpha = writeCurt(drops, { title: 'Alpha imported second' }, 'alpha.curt')

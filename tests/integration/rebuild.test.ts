@@ -72,6 +72,25 @@ describe('rebuild', () => {
     expect(db.count()).toBe(0)
   })
 
+  it('keeps a row id when its file survives, so ids held by the renderer stay valid', () => {
+    seed('curt', 'alpha.curt', 'Alpha')
+    seed('curt', 'beta.curt', 'Beta')
+    seed('curt', 'gamma.curt', 'Gamma')
+    expect(rebuild(lib, db)).toBe(3)
+    const before = new Map(db.search({}).map((r) => [r.relPath, r.id]))
+
+    // The first file disappears and another is added: with ids reissued in
+    // file order, the two rows behind it would shift onto its id.
+    fs.rmSync(path.join(lib, 'curt', 'alpha.curt'))
+    seed('curt', 'delta.curt', 'Delta')
+    expect(rebuild(lib, db)).toBe(3)
+    const after = db.search({})
+    expect(after.find((r) => r.relPath === 'curt/beta.curt')?.id).toBe(before.get('curt/beta.curt'))
+    expect(after.find((r) => r.relPath === 'curt/gamma.curt')?.id).toBe(before.get('curt/gamma.curt'))
+    const taken = new Set(after.map((r) => r.id))
+    expect(taken.size).toBe(3)
+  })
+
   it('drops rows whose file vanished from disk and cleans their FTS entries', () => {
     const alpha = seed('curt', 'alpha.curt', 'Alpha')
     seed('curt', 'beta.curt', 'Beta')
