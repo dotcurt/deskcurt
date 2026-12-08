@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import App from '../../src/renderer/src/App'
 import type { DeskcurtApi, ImportResult, IndexRow, SearchFilters } from '../../src/shared/types'
 
@@ -63,7 +63,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  cleanup()
 })
 
 async function flush(ms = 0): Promise<void> {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import App from '../../src/renderer/src/App'
 import type { DeskcurtApi, IndexRow, SearchFilters } from '../../src/shared/types'
 
@@ -63,13 +63,6 @@ beforeEach(() => {
   searchMock = vi.fn(async (filters: SearchFilters) => library.filter(r => !filters.starred || r.starred))
   setStarredMock = vi.fn(async () => {})
   ;(window as unknown as { deskcurt: DeskcurtApi }).deskcurt = stubApi()
-})
-
-// Vitest globals are off, so Testing Library's automatic cleanup never runs.
-// Unmount here: a root left mounted lets the React scheduler fire after the
-// jsdom environment is gone.
-afterEach(() => {
-  act(() => { cleanup() })
 })
 
 // Let pending promises settle and flush the state updates they trigger.

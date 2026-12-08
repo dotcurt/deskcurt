@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, it, expect } from 'vitest'
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LiteBody } from '../../src/renderer/src/components/LiteBody'
 import { ReadingPane } from '../../src/renderer/src/components/ReadingPane'
@@ -25,8 +25,6 @@ function conv(
 }
 
 const noop = (): void => {}
-
-afterEach(cleanup)
 
 describe('LiteBody', () => {
   it('renders one day header for same-day messages', () => {
