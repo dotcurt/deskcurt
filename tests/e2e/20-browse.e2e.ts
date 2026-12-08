@@ -373,8 +373,12 @@ test.describe('sidebar source filters', () => {
     for (const source of ['curt', 'chatgpt', 'claude-code', 'claudeai', 'wildchat', 'pasted']) {
       const expected = sortedTitlesOf(rows.filter(r => r.source === source))
       await ui.source(page, source).click()
-      await expect(ui.cards(page), source).toHaveCount(expected.length)
-      expect(sortedTexts(await ui.cardTitles(page).allTextContents())).toEqual(expected)
+      // The filter is an async fetch, so poll: two sources in a row can hold
+      // the same number of cards, and a count check alone would pass on the
+      // previous source's cards before the new ones land.
+      await expect
+        .poll(async () => sortedTexts(await ui.cardTitles(page).allTextContents()), source)
+        .toEqual(expected)
       // The source item lights up; the "All" view stays lit too (it only
       // goes dark for the Starred view).
       await expect(ui.source(page, source)).toHaveClass(/active/)
