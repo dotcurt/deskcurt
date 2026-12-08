@@ -405,10 +405,15 @@ button {
 
 /* import results banner */
 
+/* Bottom-left of the library column (240px = 224px sidebar + 16px gap). A
+   failure line stays until dismissed, so the banner must not sit on the
+   toolbar's IMPORT/PASTE (top-right) or on the reading pane's close/expand
+   header and REVEAL/COPY footer (right edge). It may cover the oldest cards;
+   the list scrolls. */
 .import-banner {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  bottom: 16px;
+  left: 240px;
   z-index: 10;
   width: 360px;
   background: var(--surface);

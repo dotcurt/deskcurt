@@ -277,18 +277,27 @@ export default function App(): JSX.Element {
 
   // Optimistic star flip in both row sets; revert only on error. No refetch —
   // the server persists and the sidebar counts update locally in lockstep.
-  const toggleStar = useCallback((id: number, next: boolean): void => {
-    const flip = (list: IndexRow[]): IndexRow[] =>
-      list.map(r => (r.id === id ? { ...r, starred: next } : r))
-    const revert = (list: IndexRow[]): IndexRow[] =>
-      list.map(r => (r.id === id ? { ...r, starred: !next } : r))
-    setRows(flip)
-    setAllRows(flip)
-    window.deskcurt.setStarred(id, next).catch(() => {
-      setRows(revert)
-      setAllRows(revert)
-    })
-  }, [])
+  // The Starred filter is the one case a flip outlives its own match: an
+  // un-starred row leaves the filtered set at once (allRows keeps it, flipped,
+  // for the counts) and a failed save puts it back.
+  const toggleStar = useCallback(
+    (id: number, next: boolean): void => {
+      const flip = (list: IndexRow[]): IndexRow[] =>
+        list.map(r => (r.id === id ? { ...r, starred: next } : r))
+      const revert = (list: IndexRow[]): IndexRow[] =>
+        list.map(r => (r.id === id ? { ...r, starred: !next } : r))
+      const row = rows.find(r => r.id === id)
+      const leaves = starredOnly && !next && row !== undefined
+      setRows(leaves ? (list: IndexRow[]): IndexRow[] => list.filter(r => r.id !== id) : flip)
+      setAllRows(flip)
+      window.deskcurt.setStarred(id, next).catch(() => {
+        if (leaves && row !== undefined) setRows(list => [...list, row])
+        else setRows(revert)
+        setAllRows(revert)
+      })
+    },
+    [rows, starredOnly]
+  )
 
   const visibleRows = useMemo(() => {
     // Filtering already happened server-side; sorting stays client-side so the
