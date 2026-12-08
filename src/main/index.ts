@@ -16,8 +16,6 @@ export interface IDatabase {
   getById(id: number): IndexRow | null
   setStarred(relPath: string, starred: boolean): void
   count(): number
-  /** Full-table delete; the conversations_ad trigger keeps FTS in sync. */
-  clearAll(): void
   /** Run fn atomically (better-sqlite3 transaction). */
   transaction<T>(fn: () => T): T
   close(): void
@@ -99,7 +97,6 @@ export function openIndex(libraryOrMemory: string): IDatabase {
     },
     setStarred(relPath, starred) { db.prepare('UPDATE conversations SET starred = ? WHERE relPath = ?').run(starred ? 1 : 0, relPath) },
     count() { return db.prepare<[], { c: number }>('SELECT COUNT(*) c FROM conversations').get()!.c },
-    clearAll() { db.prepare('DELETE FROM conversations').run() },
     transaction<T>(fn: () => T): T { return db.transaction(fn)() },
     close() { db.close() }
   }
@@ -145,19 +142,20 @@ function listCurtFilesSync(root: string): string[] {
 }
 
 /**
- * Full reindex: walk the library for .curt files, clear the table (DELETE
- * fires conversations_ad, so FTS never goes stale), and re-parse + re-upsert
- * every file inside one transaction. Starred flags and stored slugs survive
- * (captured before the delete). Corrupt or vanished files are skipped with a
- * warning — a rebuild must never lose the whole index over one bad file.
+ * Full reindex: walk the library for .curt files, re-parse + re-upsert each
+ * one, and drop the rows whose file is gone or unreadable — all inside one
+ * transaction. A row whose file is still there keeps its id: the renderer
+ * holds ids (selection, a pending star click), and reissuing them would point
+ * those at a different conversation. Starred flags and stored slugs survive
+ * (the upsert leaves both alone). Corrupt or vanished files are dropped with
+ * a warning — a rebuild must never lose the whole index over one bad file.
  * Returns the count of successfully reindexed conversations.
  */
 export function rebuild(library: string, db: IDatabase): number {
   return db.transaction(() => {
     const prior = new Map(db.search({}).map((r) => [r.relPath, r]))
-    db.clearAll()
     const files = listCurtFilesSync(library)
-    let count = 0
+    const kept = new Set<string>()
     for (const relPath of files) {
       const dest = path.join(library, relPath)
       let parsed: ReturnType<typeof parseCurt> = null
@@ -171,12 +169,15 @@ export function rebuild(library: string, db: IDatabase): number {
         console.warn(`rebuild: skipped ${relPath} — invalid .curt file`)
         continue
       }
+      kept.add(relPath)
       const old = prior.get(relPath)
       const slug = old ? old.slug : slugify(parsed.title)
       const row = rowFor(dest, library, parsed, sourceForRelPath(relPath), slug)
       db.upsert({ ...row, starred: old ? old.starred : false })
-      count += 1
     }
-    return count
+    for (const relPath of prior.keys()) {
+      if (!kept.has(relPath)) db.remove(relPath)
+    }
+    return kept.size
   })
 }
