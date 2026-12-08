@@ -158,13 +158,14 @@ test.describe('rebuild index', () => {
     await expectAppUp(d)
   })
 
-  test('a missing library folder is recreated and rebuilds to an empty index without crashing', async ({ box }) => {
+  test('a missing library folder is not recreated; the app runs read-only and rebuilds to an empty index', async ({ box }) => {
     const deadDir = path.join(box.sandbox.root, 'gone', 'library')
     const d = await box.launch({ settings: { library: deadDir } })
     const page = d.page
 
-    expect(fs.existsSync(deadDir)).toBe(true)
-    expect(await settingsOf(page)).toEqual({ library: deadDir, defaultMode: 'normal', writable: true })
+    expect(fs.existsSync(deadDir)).toBe(false)
+    await expect(ui.readOnlyBanner(page)).toBeVisible()
+    expect(await settingsOf(page)).toEqual({ library: deadDir, defaultMode: 'normal', writable: false })
     expect(await rebuildFromSettings(page)).toBe(0)
     expect(await rowsOf(page)).toEqual([])
     await expectAppUp(d)

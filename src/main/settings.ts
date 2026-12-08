@@ -28,13 +28,18 @@ const file = (): string => path.join(app.getPath('userData'), 'settings.json')
 
 /**
  * Degraded read-only probe for the library dir (Task 17): fs.accessSync W_OK
- * in a try/catch. Pure fs — no electron — so it is unit-testable headless.
- * On Windows accessSync W_OK degenerates to an existence check (ACLs are not
- * POSIX bits); that is acceptable — the banner is a convenience signal, and
- * real write failures still surface through IPC rejections.
+ * in a try/catch, for an EXISTING DIRECTORY only. Pure fs — no electron — so
+ * it is unit-testable headless. The directory check comes first because on
+ * Windows accessSync W_OK degenerates to an existence check (ACLs are not
+ * POSIX bits) and passes for a regular file — a path that is missing or not
+ * a folder is a dead library, never a writable one. A read-only DIRECTORY is
+ * still invisible to the probe on Windows; that is acceptable — the banner is
+ * a convenience signal, and real write failures still surface through IPC
+ * rejections.
  */
 export function libraryWritable(library: string): boolean {
   try {
+    if (!fs.statSync(library).isDirectory()) return false
     fs.accessSync(library, fs.constants.W_OK)
     return true
   } catch {
