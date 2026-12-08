@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import path from 'node:path'
 import { initIpc, closeIpc, importExternal } from './ipc'
 import { extractCurtTargets, curtisUrlFilePath } from './protocol'
@@ -7,6 +7,11 @@ import { extractCurtTargets, curtisUrlFilePath } from './protocol'
 // hidden, then shown transparent and inactive — it renders normally, never
 // takes focus, and stays invisible while the suite runs on a working desktop.
 const E2E_WINDOW = process.env.DESKCURT_E2E === '1'
+
+// How long a cold-start deep link waits for the renderer's app:ready before
+// importing anyway. A renderer mounts in well under a second, so the fallback
+// only ever fires when the page never loaded.
+const RENDERER_READY_TIMEOUT_MS = 10_000
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -43,14 +48,53 @@ function launchTargets(argv: string[]): string[] {
   return [...curtPaths, ...fromUrls]
 }
 
-async function importLaunchTargets(argv: string[]): Promise<void> {
-  const targets = launchTargets(argv)
+/** Ingest already-resolved targets; a rejection is logged, never thrown. */
+async function importTargets(targets: string[]): Promise<void> {
   if (targets.length === 0) return
   try {
     await importExternal(targets)
   } catch (e) {
     console.warn('[deskcurt] deep-link import failed:', e)
   }
+}
+
+async function importLaunchTargets(argv: string[]): Promise<void> {
+  await importTargets(launchTargets(argv))
+}
+
+/**
+ * Resolves on the renderer's app:ready, or on the fallback timer if the
+ * signal never comes. Whichever fires first tears the other half down.
+ */
+function waitForRendererReady(): Promise<void> {
+  return new Promise<void>(resolve => {
+    const timer = setTimeout(() => {
+      ipcMain.removeListener('app:ready', onReady)
+      resolve()
+    }, RENDERER_READY_TIMEOUT_MS)
+    const onReady = (): void => {
+      clearTimeout(timer)
+      resolve()
+    }
+    ipcMain.once('app:ready', onReady)
+  })
+}
+
+/**
+ * Cold-start deep link (issues #10, #11). The import reaches the window only
+ * through its library:changed broadcast — that is what opens the conversation
+ * and banners a failure — and at whenReady the renderer has not mounted its
+ * listener yet, so an import run right away lands the row and nothing else.
+ * With targets at boot, hold them until the renderer signals app:ready. A
+ * boot with no targets never waits. If the signal never comes (page failed
+ * to load, renderer crashed) the timer imports anyway: the file is never
+ * lost, the window just opens unnotified as it did before this wait.
+ */
+async function importColdStart(argv: string[]): Promise<void> {
+  const targets = launchTargets(argv)
+  if (targets.length === 0) return
+  await waitForRendererReady()
+  await importTargets(targets)
 }
 
 // Single-instance: the first instance wins; late launches (double-clicked
@@ -85,7 +129,8 @@ if (!gotLock) {
     createWindow()
     // Cold-start double-click: the launching argv already carries the file /
     // URL. Scan the whole argv — extractCurtTargets ignores exe paths + flags.
-    void importLaunchTargets([...pendingOpenFiles, ...process.argv])
+    // Held for the renderer's app:ready (see importColdStart).
+    void importColdStart([...pendingOpenFiles, ...process.argv])
     pendingOpenFiles.length = 0
 
     // Auto-update silent CHECK, packaged installs only. Feed = GitHub

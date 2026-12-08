@@ -47,6 +47,7 @@ const baseApi = (): DeskcurtApi =>
     getSettings: () => getSettingsMock(),
     setDefaultMode: (mode: Mode) => setDefaultModeMock(mode),
     onLibraryChanged: () => () => {},
+    appReady: () => {},
     onLibraryMutated: () => () => {}
   }) as unknown as DeskcurtApi
 

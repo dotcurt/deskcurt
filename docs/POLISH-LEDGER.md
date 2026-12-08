@@ -74,9 +74,6 @@ roadmap — an inventory. Items are grouped by theme; none is scheduled.
 - **Association status is static text.** Settings About states the .curt /
   curtis:// registration as installed; it does not read the registry, so an
   uninstalled-but-running instance shows a stale claim.
-- **Cold-start deep-link failure banner loss (I4).** A .curt argv arriving
-  at process start imports before the renderer subscribes to
-  library:changed; failures at cold start never surface a banner.
 - **Watch-ingest flight-gate bypass.** Watch-folder ingests don't share the
   import single-flight gate with import:paths/import:zip — a watch event
   mid-sweep can interleave.

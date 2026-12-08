@@ -56,6 +56,7 @@ function stubApi(): DeskcurtApi {
     getSettings: async () => ({ library: 'E:/lib', defaultMode: 'normal' as const, writable: true }),
     setDefaultMode: async () => {},
     onLibraryChanged: () => () => {},
+    appReady: () => {},
     onLibraryMutated: () => () => {}
   }
   return { ...base, search: searchMock, setStarred: setStarredMock } as unknown as DeskcurtApi
