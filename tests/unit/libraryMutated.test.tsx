@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import App from '../../src/renderer/src/App'
 import type { DeskcurtApi, IndexRow } from '../../src/shared/types'
 
@@ -105,12 +105,6 @@ describe('App on library:mutated', () => {
     ;(window as unknown as { deskcurt: DeskcurtApi }).deskcurt = stubApi()
   })
 
-  // Vitest globals are off, so Testing Library's automatic cleanup never
-  // runs. Unmount here: a root left mounted lets the React scheduler fire
-  // after the jsdom environment is gone.
-  afterEach(() => {
-    act(() => { cleanup() })
-  })
 
   it('shows cards that main added behind the view', async () => {
     render(<App />)

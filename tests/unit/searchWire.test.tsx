@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import App from '../../src/renderer/src/App'
 import type { DeskcurtApi, ImportResult, IndexRow, SearchFilters } from '../../src/shared/types'
 
@@ -78,7 +78,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  cleanup()
 })
 
 // Advance fake timers and flush the resulting state updates inside act.

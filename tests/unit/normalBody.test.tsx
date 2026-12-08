@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, it, expect } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { describe, it, expect } from 'vitest'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { NormalBody } from '../../src/renderer/src/components/NormalBody'
 import { ReadingPane } from '../../src/renderer/src/components/ReadingPane'
@@ -18,8 +18,6 @@ function conv(messages: ViewerConversation['messages']): ViewerConversation {
 }
 
 const noop = (): void => {}
-
-afterEach(cleanup)
 
 describe('NormalBody', () => {
   it('zero-pads the 001-based message index', () => {
