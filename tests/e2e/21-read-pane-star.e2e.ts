@@ -209,9 +209,8 @@ test.describe('unreadable file and reveal', () => {
     fs.unlinkSync(path.join(box.sandbox.library, row.relPath))
 
     await ui.card(page, 'Kyoto trip planning').click()
-    // The reason reaches the user verbatim from the IPC layer, Electron's
-    // "Error invoking remote method" prefix included.
-    await expect(ui.paneError(page)).toHaveText(/^could not read conversation: Error invoking remote method 'viewer:read': Error: ENOENT/)
+    // A plain reason: no IPC wrapper, no engine text, no path on disk.
+    await expect(ui.paneError(page)).toHaveText('could not read conversation: file is missing from the library folder')
     await expect(ui.reveal(page)).toHaveCount(0)
     await expect(browse.copyBtn(page)).toHaveCount(0)
 

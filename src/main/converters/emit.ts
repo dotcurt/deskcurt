@@ -47,10 +47,14 @@ export function parseCurt(bytesOrString: string | Uint8Array): (CurtDoc & { id: 
     : new TextDecoder().decode(bytesOrString)
   const c = parseCurtRaw(raw)
   if (!c) return null
+  const createdAt = new Date(c.createdAt)
+  // A timestamp JavaScript cannot represent (outside ±8.64e15) cannot be
+  // stored as an ISO date either: an invalid file, not a crash.
+  if (Number.isNaN(createdAt.getTime())) return null
   return {
     id: c.id,
     title: c.title,
-    createdAt: new Date(c.createdAt).toISOString(),
+    createdAt: createdAt.toISOString(),
     messages: c.messages.map((m) => ({
       role: m.role,
       content: m.content,

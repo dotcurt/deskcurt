@@ -1268,16 +1268,24 @@ function buildEdge(dir) {
   invalid('empty-file.curt', 'failed', 'invalid .curt file', '')
   invalid('not-json.curt', 'failed', 'invalid .curt file', 'hello there')
   invalid('no-messages.curt', 'failed', 'no messages found — not a conversation export', tab(doc(conv('No messages at all', [], at(96)))))
-  invalid('time-out-of-range.curt', 'failed', 'Invalid time value', tab(doc(conv('Time out of range', [msg('user', 'A date JavaScript cannot represent.', 1e15)], 1e300))))
+  // A timestamp outside JavaScript's date range reads as an invalid file,
+  // the same as any other unreadable envelope.
+  invalid('time-out-of-range.curt', 'failed', 'invalid .curt file', tab(doc(conv('Time out of range', [msg('user', 'A date JavaScript cannot represent.', 1e15)], 1e300))))
   invalid('plain-text.txt', 'unsupported', 'plain text — use Paste import', 'Synthetic plain text: You: hello\nAI: hi\n')
   invalid('nested-archive.zip', 'unsupported', 'ZIPs go through bulk import', zipBuffer([['inner.curt', 'not really a curt']]))
 
   // Self-check: the expectations agree with the same parser the app uses.
+  // One exception: the format accepts any JSON number as a timestamp, but
+  // the app cannot represent a date outside JavaScript's range and treats
+  // such a file as invalid. That pins an app limitation, not a spec violation.
+  const VALID_PER_SPEC = new Set(['edge/invalid/time-out-of-range.curt'])
   for (const it of items) {
     if (!it.path.endsWith('.curt')) continue
     const parsed = parseCurt(it.content)
     if (it.expect === 'converted' && !parsed) fail(`build-corpus: ${it.path} should convert but fails parseCurt`)
-    if (it.reason === 'invalid .curt file' && parsed) fail(`build-corpus: ${it.path} should be invalid but passes parseCurt`)
+    if (it.reason === 'invalid .curt file' && parsed && !VALID_PER_SPEC.has(it.path)) {
+      fail(`build-corpus: ${it.path} should be invalid but passes parseCurt`)
+    }
   }
 
   // Expected library paths, mirroring planAndWrite over the whole set in import order.

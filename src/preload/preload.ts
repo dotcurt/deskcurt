@@ -1,26 +1,39 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { ipcErrorMessage } from '../shared/ipcError'
 import type { DeskcurtApi, ImportResult, SearchFilters, Settings, WatchFolder, Mode } from '../shared/types'
 
 let zipSeq = 0
 
+/**
+ * ipcRenderer.invoke with Electron's wrapper peeled off a rejection: a
+ * handler that throws reaches the renderer as
+ * "Error invoking remote method '<channel>': Error: <message>", and only the
+ * message is meant for the user.
+ */
+function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+  return ipcRenderer.invoke(channel, ...args).catch((e: unknown) => {
+    throw new Error(ipcErrorMessage(channel, e instanceof Error ? e.message : String(e)))
+  })
+}
+
 const api: DeskcurtApi = {
   // library
-  chooseLibrary: () => ipcRenderer.invoke('library:choose'),
-  getLibrary: () => ipcRenderer.invoke('library:get'),
-  listRows: () => ipcRenderer.invoke('library:list'),
-  search: (filters: SearchFilters) => ipcRenderer.invoke('library:search', filters),
-  rebuildIndex: () => ipcRenderer.invoke('library:rebuild'),
-  openPath: (relPath: string) => ipcRenderer.invoke('library:openPath', relPath),
-  readConversation: (relPath: string) => ipcRenderer.invoke('viewer:read', relPath),
-  revealInExplorer: (relPath: string) => ipcRenderer.invoke('library:reveal', relPath),
-  copyFileToClipboard: (relPath: string) => ipcRenderer.invoke('library:copyFile', relPath),
-  setStarred: (id: number, starred: boolean) => ipcRenderer.invoke('library:star', id, starred),
+  chooseLibrary: () => invoke('library:choose'),
+  getLibrary: () => invoke('library:get'),
+  listRows: () => invoke('library:list'),
+  search: (filters: SearchFilters) => invoke('library:search', filters),
+  rebuildIndex: () => invoke('library:rebuild'),
+  openPath: (relPath: string) => invoke('library:openPath', relPath),
+  readConversation: (relPath: string) => invoke('viewer:read', relPath),
+  revealInExplorer: (relPath: string) => invoke('library:reveal', relPath),
+  copyFileToClipboard: (relPath: string) => invoke('library:copyFile', relPath),
+  setStarred: (id: number, starred: boolean) => invoke('library:star', id, starred),
   // import
-  importPaths: (paths: string[]) => ipcRenderer.invoke('import:paths', paths),
+  importPaths: (paths: string[]) => invoke('import:paths', paths),
   // Must be synchronous and take the File object directly — File is not
   // serializable over IPC, and webUtils is preload-only in sandboxed renderers.
   pathForFile: (file: File) => webUtils.getPathForFile(file),
-  importPaste: (title: string, text: string) => ipcRenderer.invoke('import:paste', title, text),
+  importPaste: (title: string, text: string) => invoke('import:paste', title, text),
   importZip: (path: string, onProgress: (done: number, total: number, r: ImportResult) => void) => {
     // Progress events arrive on a per-invocation channel; Task 9's handler
     // starts emitting them. The listener contract is final now so the
@@ -36,12 +49,12 @@ const api: DeskcurtApi = {
       .finally(() => { ipcRenderer.removeListener(channel, listener) })
   },
   // watch
-  watchList: (): Promise<WatchFolder[]> => ipcRenderer.invoke('watch:list'),
-  watchAdd: (path: string) => ipcRenderer.invoke('watch:add', path),
-  watchRemove: (path: string) => ipcRenderer.invoke('watch:remove', path),
+  watchList: (): Promise<WatchFolder[]> => invoke('watch:list'),
+  watchAdd: (path: string) => invoke('watch:add', path),
+  watchRemove: (path: string) => invoke('watch:remove', path),
   // settings
-  getSettings: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
-  setDefaultMode: (mode: Mode) => ipcRenderer.invoke('settings:setMode', mode),
+  getSettings: (): Promise<Settings> => invoke('settings:get'),
+  setDefaultMode: (mode: Mode) => invoke('settings:setMode', mode),
   // Push channel for main-side imports (deep link / file association).
   onLibraryChanged: (cb: (results: ImportResult[]) => void): (() => void) => {
     const listener = (_e: Electron.IpcRendererEvent, results: ImportResult[]): void => cb(results)

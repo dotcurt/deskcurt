@@ -168,4 +168,25 @@ describe('ingestPath', () => {
     expect(r.reason).toContain('invalid .curt')
     fs.rmSync(tmp, { recursive: true, force: true })
   })
+
+  it('reports a malformed export with a plain reason, never engine text', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-malformed-'))
+    const broken = path.join(tmp, 'broken.json')
+    fs.writeFileSync(broken, JSON.stringify([{ title: 'broken', mapping: null }]))
+    const r = await ingestPath(broken, ctx)
+    expect(r).toEqual({ state: 'failed', reason: 'could not be read as a conversation export' })
+    expect(ctx.db.count()).toBe(0)
+    fs.rmSync(tmp, { recursive: true, force: true })
+  })
+
+  it('treats a .curt whose timestamp JavaScript cannot represent as invalid', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-outoftime-'))
+    const far = path.join(tmp, 'far.curt')
+    const doc = JSON.parse(fs.readFileSync(fx('real.curt'), 'utf8')) as { conversation: { createdAt: number } }
+    doc.conversation.createdAt = 1e17
+    fs.writeFileSync(far, JSON.stringify(doc))
+    const r = await ingestPath(far, ctx)
+    expect(r).toEqual({ state: 'failed', reason: 'invalid .curt file' })
+    fs.rmSync(tmp, { recursive: true, force: true })
+  })
 })

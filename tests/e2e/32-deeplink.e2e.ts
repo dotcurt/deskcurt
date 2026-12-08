@@ -87,7 +87,7 @@ test.describe('deep links', () => {
     const d = await box.launch({ settings: {}, args: [ghost] })
 
     await expect(ui.bannerItems(d.page, 'failed')).toHaveCount(1)
-    await expect(ui.bannerItems(d.page, 'failed')).toContainText('ENOENT: no such file or directory')
+    await expect(ui.bannerItems(d.page, 'failed')).toHaveText(['file is missing'])
     expect(await rowsOf(d.page)).toEqual([])
   })
 
@@ -158,7 +158,7 @@ test.describe('deep links', () => {
     await secondInstance(d, path.join(box.sandbox.dir('drops'), 'ghost.curt'))
 
     await expect(ui.bannerItems(page, 'failed')).toHaveCount(1)
-    await expect(ui.bannerItems(page, 'failed')).toContainText('ENOENT: no such file or directory')
+    await expect(ui.bannerItems(page, 'failed')).toHaveText(['file is missing'])
     expect(await rowsOf(page)).toEqual([])
     await expectAppUp(d)
   })
@@ -176,7 +176,7 @@ test.describe('deep links', () => {
 
     await ui.needsHelpHead(page).click()
     await expect(ui.needsHelpItems(page)).toHaveCount(1)
-    await expect(ui.needsHelpReasons(page)).toContainText('no such file or directory')
+    await expect(ui.needsHelpReasons(page)).toHaveText(['file is missing'])
   })
 
   test('a deep link to a corrupt .curt-named file shows a failed banner line', async ({ box }) => {

@@ -14,6 +14,7 @@ import type { WatchedSettings } from './settings'
 import { startWatcher, stopWatcher, restoreWatchers, closeAllWatchers, normalizeKey, watchRegistry } from './watch'
 import { defaultLibrary } from './library'
 import { parseCurt } from './converters/emit'
+import { readFailureReason } from './reasons'
 import type { ImportResult, IndexRow, Mode, SearchFilters, Source, ViewerConversation, WatchFolder } from '../shared/types'
 
 /**
@@ -301,7 +302,12 @@ export function initIpc(): void {
   // ---- viewer (reading pane) ----
   ipcMain.handle('viewer:read', (_e, relPath: string) => {
     const row = db().get(relPath)
-    return readConversationFile(served(), relPath, row?.source ?? 'unknown')
+    try {
+      return readConversationFile(served(), relPath, row?.source ?? 'unknown')
+    } catch (e) {
+      // A raw fs error names a path on disk; the user needs what went wrong.
+      throw new Error(readFailureReason(e))
+    }
   })
 
   ipcMain.handle('library:reveal', (_e, relPath: string) => {
