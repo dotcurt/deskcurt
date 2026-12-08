@@ -53,14 +53,16 @@ export const ui = {
 
   // ---- import banner + needs-help tray ----
   banner: (page: Page) => page.locator('.import-banner'),
+  /** One line per imported file: its text only (no ✓ / ✕ mark). */
   bannerItems: (page: Page, state?: 'converted' | 'failed' | 'unsupported') =>
-    page.locator('.import-banner .import-item' + (state == null ? '' : `.${state}`)),
+    page.locator('.import-banner .import-item' + (state == null ? '' : `.${state}`) + ' .body'),
   bannerProgress: (page: Page) => page.locator('.import-progress'),
   dismissBanner: (page: Page) => page.getByRole('button', { name: 'Dismiss import results' }),
   needsHelp: (page: Page) => page.locator('.needs-help'),
   needsHelpBadge: (page: Page) => page.locator('.needs-help .needs-help-badge'),
   needsHelpHead: (page: Page) => page.locator('.needs-help .needs-help-head'),
   needsHelpItems: (page: Page) => page.locator('.needs-help .needs-help-item'),
+  needsHelpItemTags: (page: Page) => page.locator('.needs-help .needs-help-item-tag'),
   needsHelpReasons: (page: Page) => page.locator('.needs-help .needs-help-item-reason'),
   clearAllHelp: (page: Page) => page.getByRole('button', { name: 'CLEAR ALL', exact: true }),
 

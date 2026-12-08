@@ -168,7 +168,7 @@ export class Deskcurt {
         globalThis_.__e2eRevealed = []
         const s = shell as unknown as { showItemInFolder: (p: string) => void }
         s.showItemInFolder = (p: string) => {
-          globalThis_.__e2eRevealed.push(p)
+          ;(globalThis_.__e2eRevealed ??= []).push(p)
         }
       }
     }, { pick: opts.pick ?? null, reveal: opts.reveal ?? 'stub' })

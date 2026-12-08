@@ -1,0 +1,244 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { test, expect } from './helpers/fixture'
+import type { Box } from './helpers/fixture'
+import { ui } from './helpers/ui'
+import { rowsOf, settingsOf } from './helpers/launch'
+import type { Deskcurt } from './helpers/launch'
+import { libraryCurts, readJson, writeCurt } from './helpers/fixtures'
+import { countPicks, dropVirtualFiles, expectClean, importWithToolbar, libraryFiles } from './helpers/first-run-import'
+
+const settingsFile = (box: Box): string => path.join(box.sandbox.userData, 'settings.json')
+
+/**
+ * A configured library that cannot be opened: a file sits where the library's
+ * parent folder should be, so opening the index throws and nothing is created.
+ */
+async function launchOnDeadLibrary(box: Box): Promise<{ d: Deskcurt; dead: string }> {
+  fs.writeFileSync(path.join(box.sandbox.root, 'moved-away'), 'not a folder')
+  const dead = path.join(box.sandbox.root, 'moved-away', 'library')
+  const d = await box.launch({ settings: { library: dead } })
+  return { d, dead }
+}
+
+test.describe('first run', () => {
+  test('a true first run shows the empty-library pitch with nothing to browse', async ({ box }) => {
+    const d = await box.launch({ settings: undefined })
+    const page = d.page
+
+    await expect(ui.emptyTitle(page)).toBeVisible()
+    await expect(page.locator('.empty')).toContainText('every conversation becomes a .curt file you own')
+    await expect(page.locator('.empty-hint')).toHaveText(/DROP FILES ANYWHERE . OR CLICK TO BROWSE/)
+    expect(await rowsOf(page)).toEqual([])
+    await expect(ui.sidebarCount(page, 'All')).toHaveText('0')
+    await expect(ui.sidebarCount(page, 'Starred')).toHaveText('0')
+    await expect(ui.sidebar(page).getByText('SOURCES')).toBeVisible()
+    await expect(ui.sidebar(page).locator('.sidebar-item')).toHaveCount(2)
+    expect(fs.existsSync(settingsFile(box))).toBe(false)
+    expect(await settingsOf(page)).toEqual({ library: box.sandbox.library, defaultMode: 'normal', writable: true })
+    expectClean(d)
+  })
+
+  test('launching with defaultMode lite starts with LITE pressed', async ({ box }) => {
+    const d = await box.launch({ settings: { defaultMode: 'lite' } })
+
+    await expect(ui.lite(d.page)).toHaveAttribute('aria-pressed', 'true')
+    await expect(ui.normal(d.page)).toHaveAttribute('aria-pressed', 'false')
+    await expect(ui.grid(d.page)).toHaveAttribute('aria-pressed', 'true')
+    expectClean(d)
+  })
+})
+
+test.describe('changing the library', () => {
+  test('cancelling the CHANGE dialog keeps the current library and settings.json untouched', async ({ box }) => {
+    const d = await box.launch({ settings: {} })
+    const page = d.page
+    const before = fs.readFileSync(settingsFile(box), 'utf8')
+    const picks = await countPicks(d)
+
+    await ui.openSettings(page).click()
+    await expect(ui.settingsPath(page)).toHaveText(box.sandbox.library)
+    await ui.changeLibrary(page).click()
+    await expect.poll(() => picks()).toBe(1)
+
+    await expect(ui.settingsPath(page)).toHaveText(box.sandbox.library)
+    await expect(ui.settingsNote(page)).toHaveCount(0)
+    expect(fs.readFileSync(settingsFile(box), 'utf8')).toBe(before)
+    expect(await settingsOf(page)).toEqual({ library: box.sandbox.library, defaultMode: 'normal', writable: true })
+    await expect(ui.closeSettings(page)).toBeVisible()
+    expectClean(d)
+  })
+
+  test('CHANGE switches to the picked folder, persists it and resets the view', async ({ box }) => {
+    const d = await box.launch()
+    const page = d.page
+    const drops = box.sandbox.dir('drops')
+    await importWithToolbar(page, [writeCurt(drops, { title: 'Alpha card' }), writeCurt(drops, { title: 'Beta card' })])
+    await expect(ui.cards(page)).toHaveCount(2)
+
+    await ui.search(page).fill('Alpha')
+    await ui.source(page, 'curt').click()
+    await expect(ui.cards(page)).toHaveCount(1)
+    await ui.card(page, 'Alpha card').locator('.card-title').click()
+    await expect(ui.pane(page)).toBeVisible()
+
+    const other = box.sandbox.dir('other-library')
+    await ui.openSettings(page).click()
+    await d.stubDesktop({ pick: other })
+    await ui.changeLibrary(page).click()
+    await expect(ui.settingsNote(page)).toHaveText('library switched')
+    await expect(ui.settingsPath(page)).toHaveText(other)
+    expect(readJson<{ library: string }>(settingsFile(box)).library).toBe(other)
+    expect(fs.existsSync(path.join(other, '.deskcurt', 'index.db'))).toBe(true)
+
+    await ui.closeSettings(page).click()
+    await expect(ui.search(page)).toHaveValue('')
+    await expect(ui.emptyTitle(page)).toBeVisible()
+    await expect(ui.noMatch(page)).toHaveCount(0)
+    await expect(ui.pane(page)).toHaveCount(0)
+    await expect(ui.view(page, 'All')).toHaveClass(/active/)
+    await expect(ui.sidebar(page).locator('.sidebar-item')).toHaveCount(2)
+    expect(await rowsOf(page)).toEqual([])
+
+    // Imports now land in the new library; the old one is left alone.
+    await importWithToolbar(page, [path.join(drops, 'alpha-card.curt')])
+    await expect(ui.card(page, 'Alpha card')).toBeVisible()
+    await expect(ui.cards(page)).toHaveCount(1)
+    await expect(ui.sidebarCount(page, 'curt')).toHaveText('1')
+    await expect(ui.source(page, 'curt')).not.toHaveClass(/active/)
+    expect(libraryCurts(other)).toEqual(['curt/alpha-card.curt'])
+    expect(libraryCurts(box.sandbox.library)).toEqual(['curt/alpha-card.curt', 'curt/beta-card.curt'])
+
+    await d.relaunch()
+    expect((await settingsOf(d.page)).library).toBe(other)
+    await expect(ui.cards(d.page)).toHaveCount(1)
+    expectClean(d)
+  })
+})
+
+test.describe('library that cannot be opened', () => {
+  test('the app starts in read-only mode: banner, IMPORT and PASTE disabled, configured path kept', async ({ box }) => {
+    const { d, dead } = await launchOnDeadLibrary(box)
+    const page = d.page
+    const before = fs.readFileSync(settingsFile(box), 'utf8')
+
+    await expect(ui.readOnlyBanner(page)).toHaveText(/library is read-only . imports disabled/)
+    await expect(ui.importBtn(page)).toBeDisabled()
+    await expect(ui.pasteBtn(page)).toBeDisabled()
+    await expect(ui.importBtn(page)).toHaveAttribute('title', /library is read-only/)
+    expect(await settingsOf(page)).toEqual({ library: dead, defaultMode: 'normal', writable: false })
+    expect(fs.readFileSync(settingsFile(box), 'utf8')).toBe(before)
+    expect(fs.existsSync(dead)).toBe(false)
+    expect(await rowsOf(page)).toEqual([])
+    expectClean(d)
+  })
+
+  test('the configured path is not replaced on disk by a relaunch', async ({ box }) => {
+    const { d, dead } = await launchOnDeadLibrary(box)
+    const before = fs.readFileSync(settingsFile(box), 'utf8')
+
+    await d.relaunch()
+
+    expect(fs.readFileSync(settingsFile(box), 'utf8')).toBe(before)
+    expect((await settingsOf(d.page)).library).toBe(dead)
+    await expect(ui.readOnlyBanner(d.page)).toBeVisible()
+    expect(fs.existsSync(dead)).toBe(false)
+    expectClean(d)
+  })
+
+  test('while read-only the file input and the drop target do nothing', async ({ box }) => {
+    const { d, dead } = await launchOnDeadLibrary(box)
+    const page = d.page
+    const drops = box.sandbox.dir('drops')
+    const good = writeCurt(drops, { title: 'Ignored while read-only' })
+
+    await page.locator('input[type="file"]').setInputFiles(good)
+    await dropVirtualFiles(page, ['dropped.curt'])
+    // Negative check: an unguarded door would have bannered by now.
+    await page.waitForTimeout(1000)
+
+    await expect(ui.banner(page)).toHaveCount(0)
+    await expect(ui.needsHelp(page)).toHaveCount(0)
+    expect(await rowsOf(page)).toEqual([])
+    expect(libraryFiles(box.sandbox.library)).toEqual([])
+    expect(fs.existsSync(dead)).toBe(false)
+    expectClean(d)
+  })
+
+  test('CHANGE to a good folder restores imports', async ({ box }) => {
+    const { d, dead } = await launchOnDeadLibrary(box)
+    const page = d.page
+    const good = box.sandbox.dir('good-library')
+
+    await ui.openSettings(page).click()
+    await expect(ui.settingsPath(page)).toHaveText(dead)
+    await d.stubDesktop({ pick: good })
+    await ui.changeLibrary(page).click()
+    await expect(ui.settingsNote(page)).toHaveText('library switched')
+    await expect(ui.settingsPath(page)).toHaveText(good)
+    expect(readJson<{ library: string }>(settingsFile(box)).library).toBe(good)
+    expect(fs.existsSync(path.join(good, '.deskcurt', 'index.db'))).toBe(true)
+
+    await ui.closeSettings(page).click()
+    await expect(ui.readOnlyBanner(page)).toHaveCount(0)
+    await expect(ui.importBtn(page)).toBeEnabled()
+    await expect(ui.pasteBtn(page)).toBeEnabled()
+    expect(await settingsOf(page)).toEqual({ library: good, defaultMode: 'normal', writable: true })
+
+    const drops = box.sandbox.dir('drops')
+    await importWithToolbar(page, [writeCurt(drops, { title: 'Imports again' })])
+    await expect(ui.card(page, 'Imports again')).toBeVisible()
+    expect(libraryCurts(good)).toEqual(['curt/imports-again.curt'])
+    expect(libraryFiles(box.sandbox.library)).toEqual([])
+    expectClean(d)
+  })
+
+  test('a configured library folder that was deleted is recreated empty on launch', async ({ box }) => {
+    const dead = path.join(box.sandbox.root, 'deleted-library')
+    const d = await box.launch({ settings: { library: dead } })
+
+    await expect(ui.readOnlyBanner(d.page)).toHaveCount(0)
+    await expect(ui.importBtn(d.page)).toBeEnabled()
+    expect((await settingsOf(d.page)).library).toBe(dead)
+    expect(fs.existsSync(path.join(dead, '.deskcurt', 'index.db'))).toBe(true)
+    await expect(ui.emptyTitle(d.page)).toBeVisible()
+    expectClean(d)
+  })
+
+  test('a configured library folder that was deleted shows the read-only banner', async ({ box }) => {
+    test.fixme(
+      true,
+      'BUG (not executed: this session could not run specs): by code, openDbFor -> openIndex() runs ' +
+        'fs.mkdirSync(<library>/.deskcurt, { recursive: true }) (src/main/index.ts), so a deleted library ' +
+        'folder is recreated empty, settings:get probes it writable and the read-only fallback that ' +
+        'ipc.ts openDbFor documents for a "moved/deleted dir" never triggers. The preceding test pins the ' +
+        'recreate behavior as it is.'
+    )
+    const dead = path.join(box.sandbox.root, 'deleted-library')
+    const d = await box.launch({ settings: { library: dead } })
+
+    await expect(ui.readOnlyBanner(d.page)).toBeVisible()
+    await expect(ui.importBtn(d.page)).toBeDisabled()
+    await expect(ui.pasteBtn(d.page)).toBeDisabled()
+    expect((await settingsOf(d.page)).library).toBe(dead)
+    expect(fs.existsSync(dead)).toBe(false)
+  })
+
+  test('a configured library path that is a regular file shows the read-only banner', async ({ box }) => {
+    test.fixme(
+      true,
+      'BUG (not executed: this session could not run specs): by code, openIndex() throws for a file at the ' +
+        'library path so the default library is served in-session, but on Windows fs.accessSync(file, W_OK) ' +
+        'passes, so settings:get reports writable:true — no banner, IMPORT enabled, and imports write to the ' +
+        'default library instead of the configured path (src/main/settings.ts libraryWritable, src/main/ipc.ts openDbFor).'
+    )
+    const blocker = path.join(box.sandbox.root, 'not-a-folder')
+    fs.writeFileSync(blocker, 'this is a file, not a library folder')
+    const d = await box.launch({ settings: { library: blocker } })
+
+    await expect(ui.readOnlyBanner(d.page)).toBeVisible()
+    await expect(ui.importBtn(d.page)).toBeDisabled()
+    await expect(ui.pasteBtn(d.page)).toBeDisabled()
+    expect((await settingsOf(d.page)).library).toBe(blocker)
+  })
+})

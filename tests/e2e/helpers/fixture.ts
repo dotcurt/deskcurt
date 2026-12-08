@@ -15,7 +15,11 @@ import type { Sandbox } from './sandbox'
  */
 export interface Box {
   readonly sandbox: Sandbox
-  /** Launch the app on this test's sandbox. Default: settings.json pointing at the sandbox library. */
+  /**
+   * Launch the app on this test's sandbox. With no `settings`, an existing
+   * settings.json is kept (like a real restart); pass a `settings` object to
+   * write it before launch (merged over the sandbox library defaults).
+   */
   launch(opts?: LaunchOptions): Promise<Deskcurt>
 }
 
