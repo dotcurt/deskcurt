@@ -10,7 +10,12 @@ import type { CurtDoc } from './converters/types'
 import type { ImportResult, IndexRow, Source } from '../shared/types'
 import type { IDatabase } from './index'
 
-export interface PipelineCtx { library: string; db: IDatabase }
+export interface PipelineCtx {
+  library: string
+  db: IDatabase
+  /** Called after an ingest lands through a door the renderer cannot see (a watched folder). */
+  notify?: () => void
+}
 
 /** Formats that route through a converter instead of the prebuilt/store path. */
 export type ConvertibleFormat = Exclude<DetectedFormat, 'curt' | 'zip' | 'text'>

@@ -15,14 +15,9 @@ import { ui } from './helpers/ui'
 
 /**
  * REBUILD INDEX (ship gate 9): a full reindex of the .curt files on disk.
- * The note's count is checked against the index itself; the library view is
- * asserted only in the one skipped test, which pins the BUG below.
+ * The note's count is checked against the index, and the view is checked
+ * against both.
  */
-
-const STALE_VIEW_BUG =
-  'BUG #8 (confirmed by enabling this test): REBUILD INDEX never refreshes the renderer — Settings.runRebuild only records the count, so the sidebar ' +
-  'ALL pill and the grid keep the pre-rebuild rows (ship gate 9 expects the note to equal the ALL count). Found by ' +
-  'code reading; not executed in the authoring session'
 
 async function expectAppUp(d: Deskcurt): Promise<void> {
   expect(await d.app.evaluate(({ app }) => app.isReady())).toBe(true)
@@ -51,8 +46,6 @@ test.describe('rebuild index', () => {
   })
 
   test('refreshes the library view so the ALL count and the cards match the note', async ({ box }) => {
-
-    test.fixme(true, STALE_VIEW_BUG)
     const lib = box.sandbox.library
     seedCurt(lib, 'curt', 'Seeded one', 'one.curt')
     seedCurt(lib, 'curt', 'Seeded two', 'two.curt')

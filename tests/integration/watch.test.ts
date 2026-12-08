@@ -235,4 +235,17 @@ describe('watch IPC helpers', () => {
     const listed = listWatchFolders(settings)
     expect(listed).toEqual([{ path: path.join(watchedDir, 'ghost'), active: false }])
   })
+
+  it('asks for a view refresh once a watched file is ingested, and not for a refused one', async () => {
+    const notify = vi.fn()
+    const w = startWatcher(watchedDir, { ...ctx, notify })
+    await w.whenReady()
+    dropSample('export.jsonl')
+    await waitFor('ingest', () => ctx.db.count() === 1)
+    await waitFor('notify', () => notify.mock.calls.length === 1)
+
+    // A zip is refused by the per-file door: nothing changed, so no refresh.
+    w.emitAdd(fx('any.zip'))
+    await expectStaysFalse('notify for a refused file', () => notify.mock.calls.length > 1)
+  })
 })

@@ -47,6 +47,12 @@ const api: DeskcurtApi = {
     const listener = (_e: Electron.IpcRendererEvent, results: ImportResult[]): void => cb(results)
     ipcRenderer.on('library:changed', listener)
     return () => { ipcRenderer.removeListener('library:changed', listener) }
+  },
+  // Push channel for background index changes (watch folder, index rebuild).
+  onLibraryMutated: (cb: () => void): (() => void) => {
+    const listener = (): void => cb()
+    ipcRenderer.on('library:mutated', listener)
+    return () => { ipcRenderer.removeListener('library:mutated', listener) }
   }
 }
 

@@ -86,4 +86,10 @@ export interface DeskcurtApi {
    * unsubscribe function.
    */
   onLibraryChanged(cb: (results: ImportResult[]) => void): () => void
+  /**
+   * Push channel for index changes the renderer cannot see (watch-folder
+   * ingest, index rebuild). Refetch, but do not move the selection. Returns an
+   * unsubscribe function.
+   */
+  onLibraryMutated(cb: () => void): () => void
 }

@@ -18,18 +18,13 @@ import { ui } from './helpers/ui'
 /**
  * Watch folders (ship gate 8): a folder added in Settings ingests what a
  * sync client drops into it, survives a relaunch, and follows a library
- * switch. Ingestion is read from the index — see the BUG note below for why
- * the card is asserted only in the skipped test.
+ * switch. Ingestion is read from the index in most tests; the card itself is
+ * asserted in the "shows up as a card" test.
  */
 
 // chokidar waits ~600ms (awaitWriteFinish) before reporting a drop; the
 // absence windows run several times longer than any real ingest takes.
 const INGEST_TIMEOUT = 8_000
-
-const VIEW_BUG =
-  'BUG #9 (confirmed by enabling this test): a watched-folder ingest never reaches the renderer — watch.ts calls ingestPath directly and nothing ' +
-  'broadcasts library:changed or refreshes rows, so the card only appears after an unrelated refresh (ship gate 8 ' +
-  'expects it with no click). Found by code reading; not executed in the authoring session'
 
 test.describe('watch folders', () => {
   test('adding a folder in Settings lists it with an active dot, persists it, and auto-ingests a dropped .curt', async ({ box }) => {
@@ -49,8 +44,6 @@ test.describe('watch folders', () => {
   })
 
   test('a dropped file shows up as a card without any click', async ({ box }) => {
-
-    test.fixme(true, VIEW_BUG)
     const d = await box.launch({ settings: { watched: [box.sandbox.dir('watch')] } })
     const page = d.page
 

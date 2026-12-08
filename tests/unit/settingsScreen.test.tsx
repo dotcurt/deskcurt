@@ -46,7 +46,8 @@ const baseApi = (): DeskcurtApi =>
     watchRemove: (path: string) => watchRemoveMock(path),
     getSettings: () => getSettingsMock(),
     setDefaultMode: (mode: Mode) => setDefaultModeMock(mode),
-    onLibraryChanged: () => () => {}
+    onLibraryChanged: () => () => {},
+    onLibraryMutated: () => () => {}
   }) as unknown as DeskcurtApi
 
 function installApi(over: Partial<DeskcurtApi> = {}): DeskcurtApi {
