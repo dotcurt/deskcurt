@@ -90,6 +90,7 @@ describe('App on library:mutated', () => {
       setDefaultMode: async () => {},
       setStarred: async () => {},
       onLibraryChanged: () => () => {},
+      appReady: () => {},
       onLibraryMutated: (cb: () => void) => {
         onMutated = cb
         return () => { onMutated = null }

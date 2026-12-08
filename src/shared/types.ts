@@ -92,4 +92,11 @@ export interface DeskcurtApi {
    * unsubscribe function.
    */
   onLibraryMutated(cb: () => void): () => void
+  /**
+   * Fire-and-forget "I'm listening" signal to main. App sends it once its
+   * push subscriptions above are registered, so a cold-start deep-link import
+   * in main can wait on it and know its library:changed broadcast lands on a
+   * live listener instead of a renderer that has not mounted yet.
+   */
+  appReady(): void
 }

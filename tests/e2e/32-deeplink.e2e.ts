@@ -13,15 +13,10 @@ import { ui } from './helpers/ui'
  * and curtis:// URLs, on a cold start (argv of the launching process) and on
  * a warm one (a second instance hands its argv to the running app).
  *
- * The banner is asserted through the second-instance door only: on a cold
- * start the broadcast predates the renderer, see the BUG note below.
+ * Both doors end in the same library:changed broadcast: main holds a
+ * cold-start import until the renderer signals app:ready, so the selection
+ * and the failure banner are asserted through either door.
  */
-
-const COLD_START_BUG =
-  'BUG #10, #11 (confirmed by enabling this test): on a cold start main broadcasts library:changed straight after createWindow(), before the renderer has ' +
-  'registered onLibraryChanged — the deep-link import lands in the index but its selection (or its failure banner) ' +
-  'is never delivered. Seen by the harness spike; code path is main.ts createWindow -> importLaunchTargets against ' +
-  'the App.tsx mount effect. Not re-run in the authoring session'
 
 const queryUrl = (file: string): string => `curtis://open?path=${encodeURIComponent(file)}`
 // A URL cannot carry backslashes, so this form rides with forward slashes.
@@ -56,13 +51,21 @@ test.describe('deep links', () => {
   })
 
   test('a cold start with a .curt path opens the imported conversation in the reading pane', async ({ box }) => {
-
-    test.fixme(true, COLD_START_BUG)
     const file = writeCurt(box.sandbox.dir('drops'), { title: 'Double-clicked conversation' }, 'association.curt')
     const d = await box.launch({ settings: {}, args: [file] })
 
     await expect(ui.card(d.page, 'Double-clicked conversation')).toBeVisible()
     await expect(ui.paneTitle(d.page)).toHaveText('Double-clicked conversation')
+  })
+
+  test('a cold start with two .curt paths imports both and opens the first in the reading pane', async ({ box }) => {
+    const drops = box.sandbox.dir('drops')
+    const first = writeCurt(drops, { title: 'First target' }, 'first.curt')
+    const second = writeCurt(drops, { title: 'Second target' }, 'second.curt')
+    const d = await box.launch({ settings: {}, args: [first, second] })
+
+    await expect(ui.cards(d.page)).toHaveCount(2)
+    await expect(ui.paneTitle(d.page)).toHaveText('First target')
   })
 
   const urlShapes: Array<[string, (file: string) => string]> = [
@@ -80,13 +83,23 @@ test.describe('deep links', () => {
   }
 
   test('a cold start with a deep link to a missing file shows the failure banner', async ({ box }) => {
-
-    test.fixme(true, COLD_START_BUG)
     const ghost = path.join(box.sandbox.dir('drops'), 'ghost.curt')
     const d = await box.launch({ settings: {}, args: [ghost] })
 
     await expect(ui.bannerItems(d.page, 'failed')).toHaveCount(1)
+    await expect(ui.bannerItems(d.page, 'failed')).toContainText('ENOENT: no such file or directory')
     expect(await rowsOf(d.page)).toEqual([])
+  })
+
+  test('a cold start with one good and one missing target opens the good one and banners the failure', async ({ box }) => {
+    const drops = box.sandbox.dir('drops')
+    const good = writeCurt(drops, { title: 'Good target' }, 'good.curt')
+    const ghost = path.join(drops, 'ghost.curt')
+    const d = await box.launch({ settings: {}, args: [good, ghost] })
+
+    await expectImported(d, 'Good target', 'good-target.curt')
+    await expect(ui.paneTitle(d.page)).toHaveText('Good target')
+    await expect(ui.bannerItems(d.page, 'failed')).toHaveCount(1)
   })
 
   // argv is read once, synchronously, before the window exists — so once the

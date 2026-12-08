@@ -53,7 +53,10 @@ const api: DeskcurtApi = {
     const listener = (): void => cb()
     ipcRenderer.on('library:mutated', listener)
     return () => { ipcRenderer.removeListener('library:mutated', listener) }
-  }
+  },
+  // Renderer's "I'm listening" signal: the push channels above are registered.
+  // Main holds a cold-start deep-link import until it arrives.
+  appReady: (): void => { ipcRenderer.send('app:ready') }
 }
 
 contextBridge.exposeInMainWorld('deskcurt', api)

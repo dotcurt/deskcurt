@@ -136,6 +136,11 @@ export default function App(): JSX.Element {
   // while that conversation is still in the result set.
   useEffect(() => window.deskcurt.onLibraryMutated(() => { void refreshRows() }), [refreshRows])
 
+  // Declared after both subscription effects on purpose: main holds a
+  // cold-start deep-link import until this arrives, so that import's
+  // library:changed broadcast lands on a renderer that is already listening.
+  useEffect(() => { window.deskcurt.appReady() }, [])
+
   /**
    * Shared tail of every import door (paths, zip, paste): merge the batch
    * into the still-visible banner instead of replacing it, so drop B
