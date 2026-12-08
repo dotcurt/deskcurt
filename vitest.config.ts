@@ -10,5 +10,10 @@ export default defineConfig({
       // in individual suites still takes precedence over this alias.
       electron: fileURLToPath(new URL('./tests/stubs/electron-stub.ts', import.meta.url))
     }
+  },
+  test: {
+    // tests/e2e/ holds the Playwright Electron specs (npm run test:e2e),
+    // which launch the real app and must never run under vitest.
+    exclude: ['**/node_modules/**', '**/dist/**', 'tests/e2e/**']
   }
 })

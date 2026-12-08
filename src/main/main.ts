@@ -3,13 +3,23 @@ import path from 'node:path'
 import { initIpc, closeIpc, importExternal } from './ipc'
 import { extractCurtTargets, curtisUrlFilePath } from './protocol'
 
+// DESKCURT_E2E=1 (set by the Playwright harness): the window is created
+// hidden, then shown transparent and inactive — it renders normally, never
+// takes focus, and stays invisible while the suite runs on a working desktop.
+const E2E_WINDOW = process.env.DESKCURT_E2E === '1'
+
 function createWindow(): void {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     backgroundColor: '#0A0A0A',
+    show: !E2E_WINDOW,
     webPreferences: { preload: path.join(__dirname, '../preload/preload.js') }
   })
+  if (E2E_WINDOW) {
+    win.setOpacity(0)
+    win.showInactive()
+  }
   if (process.env.ELECTRON_RENDERER_URL) {
     win.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
