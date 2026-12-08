@@ -208,7 +208,7 @@ test.describe('library that cannot be opened', () => {
   test('a configured library folder that was deleted shows the read-only banner', async ({ box }) => {
     test.fixme(
       true,
-      'BUG (not executed: this session could not run specs): by code, openDbFor -> openIndex() runs ' +
+      'BUG #14 (confirmed by enabling this test): openDbFor -> openIndex() runs ' +
         'fs.mkdirSync(<library>/.deskcurt, { recursive: true }) (src/main/index.ts), so a deleted library ' +
         'folder is recreated empty, settings:get probes it writable and the read-only fallback that ' +
         'ipc.ts openDbFor documents for a "moved/deleted dir" never triggers. The preceding test pins the ' +
@@ -227,7 +227,7 @@ test.describe('library that cannot be opened', () => {
   test('a configured library path that is a regular file shows the read-only banner', async ({ box }) => {
     test.fixme(
       true,
-      'BUG (not executed: this session could not run specs): by code, openIndex() throws for a file at the ' +
+      'BUG #15 (confirmed by enabling this test): openIndex() throws for a file at the ' +
         'library path so the default library is served in-session, but on Windows fs.accessSync(file, W_OK) ' +
         'passes, so settings:get reports writable:true — no banner, IMPORT enabled, and imports write to the ' +
         'default library instead of the configured path (src/main/settings.ts libraryWritable, src/main/ipc.ts openDbFor).'

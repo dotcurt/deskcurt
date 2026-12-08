@@ -570,7 +570,7 @@ test.describe('import banner and NEEDS HELP tray', () => {
   test('IMPORT stays clickable while a failure banner is showing', async ({ box }) => {
     test.fixme(
       true,
-      'BUG: the import banner (fixed, top-right, 360px wide) covers the toolbar\'s IMPORT and PASTE buttons; ' +
+      'BUG #13 (confirmed by enabling this test): the import banner (fixed, top-right, 360px wide) covers the toolbar\'s IMPORT and PASTE buttons; ' +
         'failure lines stay until dismissed, so IMPORT cannot be clicked again until the banner is dismissed'
     )
     const d = await box.launch()

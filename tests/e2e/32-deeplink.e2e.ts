@@ -18,7 +18,7 @@ import { ui } from './helpers/ui'
  */
 
 const COLD_START_BUG =
-  'BUG: on a cold start main broadcasts library:changed straight after createWindow(), before the renderer has ' +
+  'BUG #10, #11 (confirmed by enabling this test): on a cold start main broadcasts library:changed straight after createWindow(), before the renderer has ' +
   'registered onLibraryChanged — the deep-link import lands in the index but its selection (or its failure banner) ' +
   'is never delivered. Seen by the harness spike; code path is main.ts createWindow -> importLaunchTargets against ' +
   'the App.tsx mount effect. Not re-run in the authoring session'

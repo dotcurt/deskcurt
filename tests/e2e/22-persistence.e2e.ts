@@ -149,7 +149,7 @@ test.describe('persistence', () => {
   test('starring after REBUILD INDEX stars the conversation that was clicked', async ({ box }) => {
     test.fixme(
       true,
-      'BUG (found by reading the code, not executed): REBUILD INDEX reassigns row ids but the renderer keeps its old rows, so a star click lands on a different conversation (index.ts rebuild + App.tsx toggleStar)'
+      'BUG #7 (confirmed by enabling this test): REBUILD INDEX reassigns row ids but the renderer keeps its old rows, so a star click lands on a different conversation (index.ts rebuild + App.tsx toggleStar)'
     )
     const d = await box.launch()
     const page = d.page

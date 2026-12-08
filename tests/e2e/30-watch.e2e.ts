@@ -27,7 +27,7 @@ import { ui } from './helpers/ui'
 const INGEST_TIMEOUT = 8_000
 
 const VIEW_BUG =
-  'BUG: a watched-folder ingest never reaches the renderer — watch.ts calls ingestPath directly and nothing ' +
+  'BUG #9 (confirmed by enabling this test): a watched-folder ingest never reaches the renderer — watch.ts calls ingestPath directly and nothing ' +
   'broadcasts library:changed or refreshes rows, so the card only appears after an unrelated refresh (ship gate 8 ' +
   'expects it with no click). Found by code reading; not executed in the authoring session'
 

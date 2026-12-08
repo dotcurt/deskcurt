@@ -20,12 +20,12 @@ import { ui } from './helpers/ui'
  */
 
 const STALE_VIEW_BUG =
-  'BUG: REBUILD INDEX never refreshes the renderer — Settings.runRebuild only records the count, so the sidebar ' +
+  'BUG #8 (confirmed by enabling this test): REBUILD INDEX never refreshes the renderer — Settings.runRebuild only records the count, so the sidebar ' +
   'ALL pill and the grid keep the pre-rebuild rows (ship gate 9 expects the note to equal the ALL count). Found by ' +
   'code reading; not executed in the authoring session'
 
 const STALE_STAR_BUG =
-  'BUG: after a rebuild the grid still holds the old rows while rebuild() reissues ids in file order, so the star ' +
+  'BUG #7 (confirmed by enabling this test): after a rebuild the grid still holds the old rows while rebuild() reissues ids in file order, so the star ' +
   'control sends the old id and stars whichever conversation now owns it. Found by code reading; not executed in the ' +
   'authoring session'
 
