@@ -93,6 +93,8 @@ export function startWatcher(dir: string, ctx: PipelineCtx): Watcher {
           if (r.state !== 'converted') {
             handled.delete(k)
             console.warn(`watch: ${absPath}: ${r.reason ?? r.state}`)
+          } else {
+            ctx.notify?.()
           }
         })
         .catch((e: unknown) => {

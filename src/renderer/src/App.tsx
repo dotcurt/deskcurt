@@ -131,6 +131,11 @@ export default function App(): JSX.Element {
     return off
   }, [refreshRows])
 
+  // Background changes (a watched file landed, REBUILD INDEX ran) also land
+  // in main. The view only refetches: filters stay, and so does the selection
+  // while that conversation is still in the result set.
+  useEffect(() => window.deskcurt.onLibraryMutated(() => { void refreshRows() }), [refreshRows])
+
   /**
    * Shared tail of every import door (paths, zip, paste): merge the batch
    * into the still-visible banner instead of replacing it, so drop B

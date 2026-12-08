@@ -49,6 +49,18 @@ export function broadcastLibraryChanged(results: ImportResult[]): void {
 }
 
 /**
+ * Tell every live renderer that the index changed behind its back — a watched
+ * file landed, or REBUILD INDEX ran. No payload: the view refetches with its
+ * current filters and keeps whatever is selected. Unlike a deep link, a
+ * background change never moves the selection or opens a banner.
+ */
+export function broadcastLibraryMutated(): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('library:mutated')
+  }
+}
+
+/**
  * Deep-link import entry (Task 18): ingest absolute paths through the same
  * single-flight + ingestPath pipeline as import:paths, then broadcast
  * library:changed with the FULL results (converted AND failed/unsupported —
@@ -223,7 +235,7 @@ export function initIpc(): void {
   const s = () => assertCtx().settings
   const db = () => assertCtx().db
   const served = () => assertCtx().library
-  const pipelineCtx = (): PipelineCtx => ({ library: served(), db: db() })
+  const pipelineCtx = (): PipelineCtx => ({ library: served(), db: db(), notify: broadcastLibraryMutated })
 
   // Watch folders persist across launches — revive their watchers. Entries
   // whose folder vanished stay in settings and report active:false.
@@ -261,8 +273,14 @@ export function initIpc(): void {
   // Full reindex against the SERVED library (equals settings.library except
   // during the startup fallback). Returns the count of reindexed
   // conversations; corrupt/vanished files are skipped main-side with a
-  // console.warn (renderer shows just the count).
-  ipcMain.handle('library:rebuild', () => rebuild(served(), db()))
+  // console.warn (renderer shows just the count). The view is told the index
+  // changed: without that its rows stay stale (and hold ids that predate the
+  // rebuild).
+  ipcMain.handle('library:rebuild', () => {
+    const count = rebuild(served(), db())
+    broadcastLibraryMutated()
+    return count
+  })
 
   ipcMain.handle('library:openPath', (_e, relPath: string) => resolveInside(served(), relPath))
 

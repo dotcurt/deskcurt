@@ -82,7 +82,8 @@ describe('App deep-link failure surfacing', () => {
       onLibraryChanged: (cb: (results: ImportResult[]) => void) => {
         onLibraryChangedCb = cb
         return () => { onLibraryChangedCb = null }
-      }
+      },
+      onLibraryMutated: () => () => {}
     }
     return { ...base, search: searchMock, setStarred: async () => {} } as unknown as DeskcurtApi
   }
