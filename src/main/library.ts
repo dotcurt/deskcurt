@@ -33,5 +33,9 @@ export function sourceDir(library: string, source: string): string {
 }
 
 export function defaultLibrary(): string {
+  // An absolute DESKCURT_LIBRARY (set by the E2E harness) keeps a first run
+  // from writing its index into the real ~/deskcurt.
+  const override = process.env.DESKCURT_LIBRARY
+  if (override != null && override !== '' && path.isAbsolute(override)) return override
   return path.join(os.homedir(), 'deskcurt')
 }
