@@ -49,6 +49,9 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:e2e": "npm run build && playwright test",
+    "test:corpus": "node scripts/build-corpus.mjs && npm run build && playwright test tests/e2e/40-corpus-scale.e2e.ts tests/e2e/41-corpus-edge.e2e.ts",
+    "test:all": "npm test && npm run test:e2e",
     "dist": "electron-vite build && electron-builder --win"
   },
   "devDependencies": {

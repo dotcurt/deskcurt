@@ -21,3 +21,20 @@ jobs:
       # silent wrong-entry build that once shipped a non-bootable app).
       - run: npm run build
       - run: npm test
+  # Windows only: it is the shipping platform. Ubuntu headless Electron needs
+  # xvfb and is not verified.
+  e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      # No `playwright install`: the Electron binary comes from the electron
+      # package's own postinstall, same as the test job relies on.
+      - run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-test-results, path: test-results/ }
