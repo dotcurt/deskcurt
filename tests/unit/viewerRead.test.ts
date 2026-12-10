@@ -50,6 +50,18 @@ describe('readConversationFile (viewer:read handler helper)', () => {
     expect(() => readConversationFile(LIB, basename(out), 'curt')).toThrow('invalid .curt file')
   })
 
+  it('names the date limit for a .curt whose timestamp JavaScript cannot represent', () => {
+    const out = tmpName('deskcurt-out-of-time')
+    const doc = JSON.parse(readFileSync(join(__dirname, '../fixtures/real.curt'), 'utf8')) as {
+      conversation: { createdAt: number }
+    }
+    doc.conversation.createdAt = 1e17
+    writeFileSync(out, JSON.stringify(doc))
+    expect(() => readConversationFile(LIB, basename(out), 'curt')).toThrow(
+      'date out of range — deskcurt cannot open this file'
+    )
+  })
+
   it('round-trips a written doc: title, createdAt ISO, messages in order', () => {
     const out = tmpName('deskcurt-viewer-read')
     writeCurt(

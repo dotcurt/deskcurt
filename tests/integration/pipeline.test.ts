@@ -179,14 +179,15 @@ describe('ingestPath', () => {
     fs.rmSync(tmp, { recursive: true, force: true })
   })
 
-  it('treats a .curt whose timestamp JavaScript cannot represent as invalid', async () => {
+  it('names the date limit for a .curt whose timestamp JavaScript cannot represent', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-outoftime-'))
     const far = path.join(tmp, 'far.curt')
     const doc = JSON.parse(fs.readFileSync(fx('real.curt'), 'utf8')) as { conversation: { createdAt: number } }
     doc.conversation.createdAt = 1e17
     fs.writeFileSync(far, JSON.stringify(doc))
     const r = await ingestPath(far, ctx)
-    expect(r).toEqual({ state: 'failed', reason: 'invalid .curt file' })
+    expect(r).toEqual({ state: 'failed', reason: 'date out of range — deskcurt cannot open this file' })
+    expect(ctx.db.count()).toBe(0)
     fs.rmSync(tmp, { recursive: true, force: true })
   })
 })
