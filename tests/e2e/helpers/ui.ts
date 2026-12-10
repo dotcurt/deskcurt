@@ -101,6 +101,8 @@ export const ui = {
   watchError: (page: Page) => page.locator('.settings-error'),
   rebuildIndex: (page: Page) => page.getByRole('button', { name: 'REBUILD INDEX', exact: true }),
   settingsNote: (page: Page) => page.locator('.settings .settings-note'),
+  /** Why the last CHANGE was refused; absent when it was not. */
+  libraryError: (page: Page) => page.locator('.settings .settings-section', { hasText: 'LIBRARY' }).locator('.settings-error'),
   defaultReadMode: (page: Page) => page.getByRole('group', { name: 'Default read mode' }),
   defaultReadNormal: (page: Page) => page.getByRole('group', { name: 'Default read mode' }).getByRole('button', { name: 'NORMAL', exact: true }),
   defaultReadLite: (page: Page) => page.getByRole('group', { name: 'Default read mode' }).getByRole('button', { name: 'LITE', exact: true }),

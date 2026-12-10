@@ -232,6 +232,30 @@ describe('Settings screen', () => {
     expect(screen.getByText('E:/next')).toBeDefined()
   })
 
+  it('CHANGE that is refused shows the reason under the path, and a later switch clears it', async () => {
+    let attempt = 0
+    const onChangeLibrary = vi.fn(async (): Promise<boolean> => {
+      attempt += 1
+      if (attempt === 1) throw new Error('folder could not be opened as a library')
+      return true
+    })
+    const { rerender } = render(<Settings {...defaultProps()} onChangeLibrary={onChangeLibrary} />)
+    await flush()
+
+    fireEvent.click(screen.getByRole('button', { name: 'CHANGE' }))
+    await flush()
+    expect(screen.getByRole('alert').textContent).toBe('folder could not be opened as a library')
+    // nothing switched: same path, no switched note
+    expect(screen.getByText('E:/lib')).toBeDefined()
+    expect(screen.queryByText('library switched')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'CHANGE' }))
+    await flush()
+    rerender(<Settings {...defaultProps()} library="E:/next" onChangeLibrary={onChangeLibrary} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByText('library switched')).toBeDefined()
+  })
+
   it('✕ close returns control to App via onClose', () => {
     const onClose = vi.fn()
     renderSettings({ onClose })

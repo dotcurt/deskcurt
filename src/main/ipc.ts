@@ -263,8 +263,16 @@ export function initIpc(): void {
     })
     if (picked.canceled || picked.filePaths.length === 0) return null
     const next = picked.filePaths[0]
-    const nextDb = await switchLibrary(s(), db(), next)
-    ctx = { settings: s(), db: nextDb, library: next }
+    try {
+      const nextDb = await switchLibrary(s(), db(), next)
+      ctx = { settings: s(), db: nextDb, library: next }
+    } catch (e) {
+      // The current library stays open (see switchLibrary). The raw error is
+      // engine or filesystem text with a path in it: keep it in the main log
+      // for diagnosis, hand the renderer one plain reason.
+      console.warn(`library: could not open ${next}: ${e instanceof Error ? e.message.slice(0, 120) : 'unknown error'}`)
+      throw new Error('folder could not be opened as a library')
+    }
     return next
   })
 

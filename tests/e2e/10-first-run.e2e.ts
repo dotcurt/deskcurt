@@ -135,6 +135,33 @@ test.describe('changing the library', () => {
     await expect(ui.cards(d.page)).toHaveCount(1)
     expectClean(d)
   })
+
+  test('CHANGE to a folder that cannot be opened as a library says so and keeps the current one', async ({ box }) => {
+    const d = await box.launch({ settings: {} })
+    const page = d.page
+    await importWithToolbar(page, [writeCurt(box.sandbox.dir('drops'), { title: 'Still here' })])
+    await expect(ui.card(page, 'Still here')).toBeVisible()
+    const before = fs.readFileSync(settingsFile(box), 'utf8')
+
+    // A file sits where the folder's .deskcurt index folder would be created.
+    const blocked = box.sandbox.dir('blocked')
+    fs.writeFileSync(path.join(blocked, '.deskcurt'), 'not a folder')
+
+    await ui.openSettings(page).click()
+    await d.stubDesktop({ pick: blocked })
+    await ui.changeLibrary(page).click()
+
+    await expect(ui.libraryError(page)).toHaveText('folder could not be opened as a library')
+    await expect(ui.settingsPath(page)).toHaveText(box.sandbox.library)
+    await expect(ui.settingsNote(page)).toHaveCount(0)
+    expect(fs.readFileSync(settingsFile(box), 'utf8')).toBe(before)
+    expect(fs.readFileSync(path.join(blocked, '.deskcurt'), 'utf8')).toBe('not a folder')
+
+    await ui.closeSettings(page).click()
+    await expect(ui.card(page, 'Still here')).toBeVisible()
+    expect(await settingsOf(page)).toEqual({ library: box.sandbox.library, defaultMode: 'normal', writable: true })
+    expectClean(d)
+  })
 })
 
 test.describe('library that cannot be opened', () => {
