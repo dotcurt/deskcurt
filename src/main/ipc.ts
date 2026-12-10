@@ -124,8 +124,9 @@ const BUSY_REASON = 'import already in progress'
  * ingestion settled, the new db opens, the old closes, settings persist, and
  * restoreWatchers re-registers against the new {library, db}. If openIndex
  * throws (read-only dir, disconnected share), the old db handle stays open,
- * settings.json is untouched, and the app keeps working on the old library —
- * though without watchers until the next successful switch or restart.
+ * settings.json is untouched, and the app keeps working on the old library;
+ * the library:choose handler restarts its watchers (it knows the served
+ * library, this function does not).
  */
 export async function switchLibrary(settings: WatchedSettings, db: IDatabase, next: string): Promise<IDatabase> {
   await closeAllWatchers()
@@ -267,9 +268,11 @@ export function initIpc(): void {
       const nextDb = await switchLibrary(s(), db(), next)
       ctx = { settings: s(), db: nextDb, library: next }
     } catch (e) {
-      // The current library stays open (see switchLibrary). The raw error is
-      // engine or filesystem text with a path in it: keep it in the main log
-      // for diagnosis, hand the renderer one plain reason.
+      // The current library stays open (see switchLibrary), so its watchers
+      // go back on it: ctx still names it.
+      restoreWatchers(pipelineCtx(), s().watched)
+      // The raw error is engine or filesystem text with a path in it: keep it
+      // in the main log for diagnosis, hand the renderer one plain reason.
       console.warn(`library: could not open ${next}: ${e instanceof Error ? e.message.slice(0, 120) : 'unknown error'}`)
       throw new Error('folder could not be opened as a library')
     }
