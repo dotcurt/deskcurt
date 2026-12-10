@@ -40,7 +40,15 @@ export function writeCurt(doc: CurtDoc, outPath: string): void {
   writeFileSync(outPath, serializeCurt(conversation, GENERATOR), 'utf8')
 }
 
-/** Parse a .curt body (string or bytes) into a CurtDoc. Null = invalid file. */
+/** Why a .curt the format accepts is still refused: its date has no ISO form to store. */
+const DATE_OUT_OF_RANGE = 'date out of range — deskcurt cannot open this file'
+
+/**
+ * Parse a .curt body (string or bytes) into a CurtDoc. Null = invalid file.
+ * Throws DATE_OUT_OF_RANGE for a valid file whose timestamp falls outside
+ * JavaScript's date range: every caller routes a thrown message to the user
+ * as the reason, so the limitation is named instead of reading as corruption.
+ */
 export function parseCurt(bytesOrString: string | Uint8Array): (CurtDoc & { id: string }) | null {
   const raw = typeof bytesOrString === 'string'
     ? bytesOrString
@@ -48,9 +56,7 @@ export function parseCurt(bytesOrString: string | Uint8Array): (CurtDoc & { id: 
   const c = parseCurtRaw(raw)
   if (!c) return null
   const createdAt = new Date(c.createdAt)
-  // A timestamp JavaScript cannot represent (outside ±8.64e15) cannot be
-  // stored as an ISO date either: an invalid file, not a crash.
-  if (Number.isNaN(createdAt.getTime())) return null
+  if (Number.isNaN(createdAt.getTime())) throw new Error(DATE_OUT_OF_RANGE)
   return {
     id: c.id,
     title: c.title,

@@ -155,6 +155,16 @@ describe('sweepZip', () => {
     expect(ctx.db.count()).toBe(0)
   })
 
+  it('names the date limit for a .curt entry dated outside JavaScript\'s date range', async () => {
+    const doc = JSON.parse(fs.readFileSync(fx('real.curt'), 'utf8')) as { conversation: { createdAt: number } }
+    doc.conversation.createdAt = 1e17
+    const zipPath = makeZip({ 'far.curt': JSON.stringify(doc) })
+    const { onProgress } = collect()
+    const results = await sweepZip(zipPath, ctx, onProgress)
+    expect(results).toEqual([{ state: 'failed', reason: 'date out of range — deskcurt cannot open this file' }])
+    expect(ctx.db.count()).toBe(0)
+  })
+
   it('returns a single failed result for a corrupt zip without throwing', async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deskcurt-zipbuild-'))
     tmpRoots.push(tmp)

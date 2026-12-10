@@ -544,6 +544,21 @@ test.describe('import failures', () => {
     expect(libraryFiles(box.sandbox.library)).toEqual([])
     expectClean(d)
   })
+
+  test('a .curt dated outside JavaScript\'s date range names the date limit and nothing is written', async ({ box }) => {
+    const d = await box.launch()
+    const page = d.page
+    const drops = box.sandbox.dir('drops')
+    const far = writeCurt(drops, { title: 'Far future', createdAt: 1e17 })
+
+    await importWithToolbar(page, [far])
+
+    await expect(ui.bannerItems(page, 'failed')).toHaveText(['date out of range — deskcurt cannot open this file'])
+    await expect(ui.cards(page)).toHaveCount(0)
+    expect(await rowsOf(page)).toEqual([])
+    expect(libraryFiles(box.sandbox.library)).toEqual([])
+    expectClean(d)
+  })
 })
 
 test.describe('import banner and NEEDS HELP tray', () => {
