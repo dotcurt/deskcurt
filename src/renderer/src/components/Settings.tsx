@@ -14,7 +14,7 @@ interface SettingsProps {
   readMode: Mode
   onSetMode(mode: Mode): void
   onClose(): void
-  /** Resolves true when a new library was actually picked (not cancelled). */
+  /** Resolves true when a new library was actually picked (not cancelled); rejects when the folder could not be opened. */
   onChangeLibrary(): Promise<boolean>
 }
 
@@ -27,6 +27,7 @@ export function Settings(props: SettingsProps): JSX.Element {
   const [rebuilding, setRebuilding] = useState(false)
   const [rebuildNote, setRebuildNote] = useState<string | null>(null)
   const [switchNote, setSwitchNote] = useState(false)
+  const [libraryError, setLibraryError] = useState<string | null>(null)
 
   const refreshWatched = useCallback(async (): Promise<void> => {
     setWatched(await window.deskcurt.watchList())
@@ -49,6 +50,18 @@ export function Settings(props: SettingsProps): JSX.Element {
     const t = window.setTimeout(() => setSwitchNote(false), NOTE_DISMISS_MS)
     return () => window.clearTimeout(t)
   }, [props.library])
+
+  // The swap happens in App; a refusal (the folder cannot be opened as a
+  // library) reaches here as a rejection and is shown under the path, the
+  // same way the watch form shows its errors.
+  const changeLibrary = useCallback(async (): Promise<void> => {
+    setLibraryError(null)
+    try {
+      await props.onChangeLibrary()
+    } catch (e) {
+      setLibraryError(e instanceof Error ? e.message.slice(0, 120) : 'folder could not be opened as a library')
+    }
+  }, [props.onChangeLibrary])
 
   const addWatch = useCallback(async (): Promise<void> => {
     const p = watchPath.trim()
@@ -114,7 +127,7 @@ export function Settings(props: SettingsProps): JSX.Element {
             <button
               type="button"
               className="btn-primary"
-              onClick={() => void props.onChangeLibrary()}
+              onClick={() => void changeLibrary()}
             >
               CHANGE
             </button>
@@ -122,6 +135,7 @@ export function Settings(props: SettingsProps): JSX.Element {
               <span className="settings-note" role="status">library switched</span>
             )}
           </div>
+          {libraryError !== null && <p className="settings-error" role="alert">{libraryError}</p>}
         </section>
 
         <section className="settings-section">
