@@ -238,6 +238,26 @@ test.describe('watch folders', () => {
     expect(libraryCurts(box.sandbox.library)).toEqual([])
   })
 
+  test('a switch that is refused leaves the watchers on the current library', async ({ box }) => {
+    const watch = box.sandbox.dir('watch')
+    const d = await box.launch({ settings: { watched: [watch] } })
+    const page = d.page
+    // A file sits where the picked folder's .deskcurt index folder would be created.
+    const blocked = box.sandbox.dir('blocked')
+    fs.writeFileSync(path.join(blocked, '.deskcurt'), 'not a folder')
+
+    await d.stubDesktop({ pick: blocked })
+    await ui.openSettings(page).click()
+    await ui.changeLibrary(page).click()
+    await expect(ui.libraryError(page)).toHaveText('folder could not be opened as a library')
+    expect(await watchList(page)).toEqual([{ path: watch, active: true }])
+    await ui.closeSettings(page).click()
+
+    writeCurt(watch, { title: 'Ingested after a refused switch' }, 'after-refused-switch.curt')
+    await expect.poll(() => titlesOf(page), { timeout: INGEST_TIMEOUT }).toEqual(['Ingested after a refused switch'])
+    expect(libraryCurts(box.sandbox.library)).toEqual(['curt/ingested-after-a-refused-switch.curt'])
+  })
+
   test('a zip dropped into a watched folder is not ingested, and main says why', async ({ box }) => {
     const watch = box.sandbox.dir('watch')
     const d = await box.launch({ settings: { watched: [watch] } })
